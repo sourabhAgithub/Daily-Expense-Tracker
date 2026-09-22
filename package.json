@@ -23,7 +23,8 @@
     "db:seed": "npm run db:seed -w server",
     "format": "prettier --write \"client/src/**/*.{ts,tsx,css}\" \"server/{src,test,prisma}/**/*.ts\" \"*.{json,mjs,md}\"",
     "db:migrate:test": "node scripts/migrate-test.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "start": "npm run start -w server"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

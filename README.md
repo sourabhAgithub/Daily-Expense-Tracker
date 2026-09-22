@@ -98,7 +98,36 @@ npm run build
 NODE_ENV=production npm run start -w server
 ```
 
-Serve `client/dist` using a static server with SPA fallback to `index.html`, and reverse-proxy `/api` to the Express process. Set `CLIENT_ORIGIN` to the exact HTTPS site origin before starting the server. Production cookies require HTTPS; HTTP localhost is for development. `server/dist` contains the compiled backend. Keep PostgreSQL private, use a least-privilege database account, and provide environment variables securely. Authentication is same-site; deploying frontend and API on unrelated domains is not supported by the cookie configuration.
+The production Express server serves `client/dist` and handles React deep links, so the frontend and API share one origin. Build both workspaces before starting. Set `CLIENT_ORIGIN` to the exact HTTPS site origin; on Render it defaults automatically to `RENDER_EXTERNAL_URL`. Production cookies require HTTPS. `server/dist` contains the compiled backend. Keep PostgreSQL private and provide environment variables securely.
+
+## Free deployment: Render + Neon
+
+The repository includes `render.yaml` for one **Free** Render web service. It creates no Render database or paid resources. PostgreSQL is hosted separately on Neon's Free plan.
+
+1. Sign in at https://console.neon.tech and create a project on the **Free** plan. Choose a region close to your Render service. In **Connect**, copy the PostgreSQL connection string. For this small single-instance deployment, use the direct (non-pooled) connection so the same URL works for Prisma migrations and API requests. Keep the provided `sslmode=require` parameter. The URL contains a password; enter it only in Render's secret environment settings, never GitHub or chat.
+2. Sign in at https://dashboard.render.com with GitHub and grant access to `sourabhAgithub/Daily-Expense-Tracker`.
+3. Select **New → Blueprint**, select this repository and the `main` branch, and use the root `render.yaml` file. Confirm the service plan is **Free**.
+4. When prompted for `DATABASE_URL`, paste the Neon connection string and deploy. The build installs dependencies, generates Prisma, and builds both applications. The start command applies committed migrations before starting Express. Startup migrations are used because Render Free does not offer a pre-deploy command.
+5. Open the HTTPS `onrender.com` URL shown by Render and register an account. No `CLIENT_ORIGIN` setting is needed for the default Render domain. If adding a custom domain later, set `CLIENT_ORIGIN` to that exact HTTPS origin without a trailing slash.
+6. Verify registration/login, refresh `/expenses`, add an expense, and check the dashboard. `/api/health` should return `{ "data": { "status": "ok" } }`.
+
+If you prefer **New → Web Service**, use these settings:
+
+| Setting        | Value                                                              |
+| -------------- | ------------------------------------------------------------------ |
+| Repository     | `sourabhAgithub/Daily-Expense-Tracker`                             |
+| Branch         | `main`                                                             |
+| Root directory | Leave blank                                                        |
+| Runtime        | Node                                                               |
+| Plan           | Free                                                               |
+| Build command  | `npm ci --include=dev && npm run prisma:generate && npm run build` |
+| Start command  | `npm run prisma:migrate && npm run start`                          |
+| Health check   | `/api/health`                                                      |
+| Environment    | `NODE_ENV=production`, `NODE_VERSION=24`, secret `DATABASE_URL`    |
+
+Render supplies `PORT` and `RENDER_EXTERNAL_URL`. The app trusts Render's nearest reverse proxy for client IP rate limiting. Do not set `RENDER=true` on a server directly exposed without that proxy.
+
+Free services have usage limits and sleep after inactivity; the first visit can be slow. Local development data is not transferred to Neon. Keep backups of any important data. See [Render free-tier limits](https://render.com/docs/free), [Blueprint configuration](https://render.com/docs/blueprint-spec), and [Neon plans](https://neon.com/pricing).
 
 ## Structure
 

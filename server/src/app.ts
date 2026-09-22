@@ -9,8 +9,11 @@ import { HttpError } from "./utils/errors.js";
 import { auth } from "./routes/auth.js";
 import { resources } from "./routes/resources.js";
 import { dashboard } from "./routes/dashboard.js";
+import { frontend } from "./middleware/frontend.js";
 export const app = express();
 app.disable("x-powered-by");
+// Render terminates HTTPS at its reverse proxy; use the nearest proxy's client IP.
+if (config.onRender) app.set("trust proxy", 1);
 app.use((_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
@@ -35,6 +38,7 @@ app.get("/api/health", (_req, res) => {
 app.use("/api/auth", auth);
 app.use("/api/dashboard", dashboard);
 app.use("/api", resources);
+if (config.serveClient) app.use(frontend());
 app.use((_req, _res, next) => next(new HttpError(404, "Route not found")));
 const errorHandler: express.ErrorRequestHandler = (
   error: unknown,
