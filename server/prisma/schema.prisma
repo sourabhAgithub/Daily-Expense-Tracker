@@ -1,0 +1,82 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  email        String     @unique @db.VarChar(254)
+  name         String     @db.VarChar(100)
+  passwordHash String
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  sessions     Session[]
+  categories   Category[]
+  expenses     Expense[]
+  budgets      Budget[]
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Category {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String    @db.VarChar(60)
+  color     String    @db.VarChar(7)
+  isDefault Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  expenses  Expense[]
+  budgets   Budget[]
+
+  @@unique([userId, name])
+  @@unique([id, userId])
+}
+
+model Expense {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categoryId    String   @db.Uuid
+  category      Category @relation(fields: [categoryId, userId], references: [id, userId], onDelete: Restrict)
+  amountCents   Int
+  description   String   @db.VarChar(200)
+  expenseDate   DateTime @db.Date
+  paymentMethod String   @db.VarChar(20)
+  notes         String?  @db.VarChar(2000)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId, expenseDate])
+  @@index([userId, categoryId])
+}
+
+model Budget {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  month       String    @db.VarChar(7)
+  categoryId  String?   @db.Uuid
+  category    Category? @relation(fields: [categoryId, userId], references: [id, userId], onDelete: Restrict)
+  amountCents Int
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([userId, month, categoryId])
+  @@index([userId, month])
+}

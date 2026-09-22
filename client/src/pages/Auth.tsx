@@ -1,0 +1,141 @@
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Leaf, ArrowUpRight, Check } from "lucide-react";
+import { api } from "../services/api";
+import { useAuth } from "../hooks/useAuth";
+import { ErrorMessage } from "../components/ui";
+export function Auth({ register = false }: { register?: boolean }) {
+  const { user, setUser } = useAuth();
+  const navigate = useNavigate();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (user) return <Navigate to="/" replace />;
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError("");
+    const data = new FormData(e.currentTarget);
+    setBusy(true);
+    try {
+      const result = register
+        ? await api.register(
+            String(data.get("name")).trim(),
+            String(data.get("email")).trim(),
+            String(data.get("password")),
+          )
+        : await api.login(
+            String(data.get("email")).trim(),
+            String(data.get("password")),
+          );
+      setUser(result.user);
+      navigate("/", { replace: true });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to sign in.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="auth-page">
+      <section className="auth-story">
+        <div className="brand">
+          <span className="brand-mark">
+            <Leaf />
+          </span>
+          daybook.
+        </div>
+        <div>
+          <p className="eyebrow">MAKE ROOM FOR WHAT MATTERS</p>
+          <h1>
+            Know your spending.
+            <br />
+            <em>Own your everyday.</em>
+          </h1>
+          <p>
+            Bring your expenses, budgets, and everyday decisions into one clear
+            picture.
+          </p>
+          <div className="auth-check">
+            <Check size={18} /> Every expense, accounted for
+          </div>
+          <div className="auth-check">
+            <Check size={18} /> Budgets that keep you grounded
+          </div>
+          <div className="auth-check">
+            <Check size={18} /> Insights that make sense
+          </div>
+        </div>
+        <small>A calmer way to manage your money.</small>
+      </section>
+      <section className="auth-form-wrap">
+        <div className="auth-form">
+          <span className="auth-icon">
+            <ArrowUpRight size={30} />
+          </span>
+          <h2>{register ? "Start your next chapter." : "Welcome back."}</h2>
+          <p className="muted">
+            {register
+              ? "Create your account. Find your financial rhythm."
+              : "Your everyday finances, all in one place."}
+          </p>
+          <ErrorMessage message={error} />
+          <form onSubmit={submit}>
+            {register && (
+              <label>
+                Your name
+                <input
+                  name="name"
+                  autoComplete="name"
+                  minLength={1}
+                  maxLength={100}
+                  required
+                  placeholder="Your full name"
+                />
+              </label>
+            )}
+            <label>
+              Email address
+              <input
+                name="email"
+                type="email"
+                autoComplete="email"
+                maxLength={254}
+                required
+                placeholder="you@example.com"
+              />
+            </label>
+            <label>
+              Password
+              <input
+                name="password"
+                type="password"
+                autoComplete={register ? "new-password" : "current-password"}
+                minLength={register ? 8 : 1}
+                maxLength={128}
+                required
+                placeholder={
+                  register ? "At least 8 characters" : "Enter your password"
+                }
+              />
+            </label>
+            {register && (
+              <p className="field-help">
+                Use at least 8 characters for a strong password.
+              </p>
+            )}
+            <button className="button primary full" disabled={busy}>
+              {busy ? "Please wait…" : register ? "Create account" : "Sign in"}
+              <ArrowUpRight size={18} />
+            </button>
+          </form>
+          <p className="auth-switch">
+            {register ? "Already have an account?" : "New to Daybook?"}{" "}
+            <Link to={register ? "/login" : "/register"}>
+              {register ? "Sign in" : "Create an account"}
+            </Link>
+          </p>
+        </div>
+      </section>
+    </div>
+  );
+}

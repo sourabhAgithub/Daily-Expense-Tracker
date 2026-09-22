@@ -1,0 +1,76 @@
+import type {
+  Budget,
+  Category,
+  Dashboard,
+  Expense,
+  ExpenseInput,
+  ExpensePage,
+  User,
+} from "../types";
+export const SESSION_EXPIRED_EVENT = "daybook:session-expired";
+export async function request<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    ...options,
+    credentials: "include",
+    headers: { "Content-Type": "application/json", ...options.headers },
+  });
+  if (
+    response.status === 401 &&
+    !["/auth/login", "/auth/register"].includes(path)
+  ) {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
+  if (response.status === 204) return undefined as T;
+  const body = await response.json();
+  if (!response.ok)
+    throw new Error(
+      body.error?.message || "Something went wrong. Please try again.",
+    );
+  return body.data as T;
+}
+export const api = {
+  me: () => request<{ user: User }>("/auth/me"),
+  login: (email: string, password: string) =>
+    request<{ user: User }>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+  register: (name: string, email: string, password: string) =>
+    request<{ user: User }>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ name, email, password }),
+    }),
+  logout: () => request<void>("/auth/logout", { method: "POST" }),
+  categories: () => request<Category[]>("/categories"),
+  createCategory: (name: string, color: string) =>
+    request<Category>("/categories", {
+      method: "POST",
+      body: JSON.stringify({ name, color }),
+    }),
+  expenses: (query: URLSearchParams) =>
+    request<ExpensePage>(`/expenses?${query}`),
+  saveExpense: (input: ExpenseInput, id?: string) =>
+    request<Expense>(`/expenses${id ? `/${id}` : ""}`, {
+      method: id ? "PUT" : "POST",
+      body: JSON.stringify(input),
+    }),
+  deleteExpense: (id: string) =>
+    request<void>(`/expenses/${id}`, { method: "DELETE" }),
+  budgets: (month: string) => request<Budget[]>(`/budgets?month=${month}`),
+  saveBudget: (month: string, categoryId: string | null, amountCents: number) =>
+    request<Budget>("/budgets", {
+      method: "PUT",
+      body: JSON.stringify({ month, categoryId, amountCents }),
+    }),
+  deleteBudget: (id: string) =>
+    request<void>(`/budgets/${id}`, { method: "DELETE" }),
+  dashboard: (month: string) =>
+    request<Dashboard>(`/dashboard?month=${month}&today=${todayLocal()}`),
+};
+function todayLocal() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}

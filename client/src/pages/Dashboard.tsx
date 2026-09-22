@@ -1,0 +1,252 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  Plus,
+  ArrowRight,
+  Wallet,
+  CalendarDays,
+  TrendingUp,
+  ArrowDownLeft,
+} from "lucide-react";
+import { api } from "../services/api";
+import { useLoad } from "../hooks/useLoad";
+import { useAuth } from "../hooks/useAuth";
+import { currentMonth, money, monthLabel } from "../utils/format";
+import {
+  PageHeader,
+  Loading,
+  ErrorMessage,
+  Empty,
+  Progress,
+  Success,
+} from "../components/ui";
+import { TrendChart, CategoryChart, BudgetChart } from "../components/Charts";
+import { ExpenseForm } from "../components/ExpenseForm";
+import { ExpenseTable } from "../components/ExpenseTable";
+export function DashboardPage({ analytics = false }: { analytics?: boolean }) {
+  const { user } = useAuth();
+  const [month, setMonth] = useState(currentMonth());
+  const [adding, setAdding] = useState(false);
+  const [success, setSuccess] = useState("");
+  const state = useLoad(() => api.dashboard(month), month);
+  const categories = useLoad(api.categories);
+  const data = state.data;
+  return (
+    <>
+      <PageHeader
+        eyebrow={analytics ? "THE BIGGER PICTURE" : "YOUR FINANCIAL SNAPSHOT"}
+        title={
+          analytics
+            ? "Spending insights"
+            : `Hello, ${user?.name.split(" ")[0] || "there"}.`
+        }
+        description={
+          analytics
+            ? "Understand your habits. Make your next move with confidence."
+            : "Here’s where your money is going. Let’s make it count."
+        }
+        action={
+          <div className="header-actions">
+            <label className="sr-only" htmlFor="dashboard-month">
+              Month
+            </label>
+            <input
+              id="dashboard-month"
+              aria-label="Month"
+              type="month"
+              value={month}
+              required
+              onChange={(e) => {
+                if (e.target.value) setMonth(e.target.value);
+              }}
+            />
+            {!analytics && (
+              <button
+                className="button primary"
+                onClick={() => setAdding(true)}
+                disabled={!categories.data}
+              >
+                <Plus size={18} />
+                Add expense
+              </button>
+            )}
+          </div>
+        }
+      />
+      <Success message={success} />
+      <ErrorMessage message={state.error || categories.error} />
+      {state.loading ? (
+        <Loading />
+      ) : (
+        data && (
+          <>
+            <div className="section-kicker">
+              {monthLabel(month)}
+              <span>ALL AMOUNTS IN INR</span>
+            </div>
+            <div className="summary-grid">
+              <Summary
+                label="Spent today"
+                value={money(data.todayCents)}
+                note="Across all categories"
+                icon={<ArrowDownLeft size={20} />}
+              />
+              <Summary
+                label="This month"
+                value={money(data.monthCents)}
+                note={monthLabel(month)}
+                icon={<CalendarDays size={20} />}
+              />
+              <Summary
+                label="Monthly budget"
+                value={
+                  data.budgetCents === null
+                    ? "Not set"
+                    : money(data.budgetCents)
+                }
+                note={
+                  data.budgetCents === null
+                    ? "Give your spending a direction"
+                    : "Your plan for the month"
+                }
+                icon={<Wallet size={20} />}
+              />
+              <Summary
+                label="Remaining budget"
+                value={
+                  data.remainingCents === null
+                    ? "—"
+                    : money(data.remainingCents)
+                }
+                note={
+                  data.percentageUsed === null
+                    ? "Set a budget to get started"
+                    : `${data.percentageUsed.toFixed(1)}% of budget used`
+                }
+                icon={<TrendingUp size={20} />}
+                accent
+                progress={data.percentageUsed}
+              />
+            </div>
+            <div className="dashboard-charts">
+              <section className="panel">
+                <div className="panel-heading">
+                  <div>
+                    <h2>
+                      {analytics ? "Daily spending" : "Spending over time"}
+                    </h2>
+                    <p>Your daily rhythm, at a glance</p>
+                  </div>
+                  <span className="badge">{monthLabel(month)}</span>
+                </div>
+                <TrendChart data={data} />
+              </section>
+              <section className="panel">
+                <div className="panel-heading">
+                  <div>
+                    <h2>Where it goes</h2>
+                    <p>Spending by category</p>
+                  </div>
+                </div>
+                <CategoryChart data={data} />
+              </section>
+            </div>
+            {
+              <div className="two-column">
+                <section className="panel">
+                  <div className="panel-heading">
+                    <div>
+                      <h2>Monthly trends</h2>
+                      <p>Your spending across the months</p>
+                    </div>
+                  </div>
+                  <TrendChart data={data} monthly />
+                </section>
+                <section className="panel">
+                  <div className="panel-heading">
+                    <div>
+                      <h2>Budget vs. actual</h2>
+                      <p>How your plans compare to your spending</p>
+                    </div>
+                  </div>
+                  <BudgetChart data={data} />
+                </section>
+              </div>
+            }
+            {!analytics && (
+              <section className="panel recent-panel">
+                <div className="panel-heading">
+                  <div>
+                    <h2>Recent expenses</h2>
+                    <p>The little things that add up</p>
+                  </div>
+                  <Link className="text-link" to="/expenses">
+                    View all
+                    <ArrowRight size={16} />
+                  </Link>
+                </div>
+                {data.recentExpenses.length ? (
+                  <ExpenseTable items={data.recentExpenses} />
+                ) : (
+                  <Empty
+                    title="A fresh start"
+                    description="Log your first expense and start building better money habits."
+                    action={
+                      <button
+                        className="button secondary"
+                        onClick={() => setAdding(true)}
+                        disabled={!categories.data}
+                      >
+                        Add your first expense
+                      </button>
+                    }
+                  />
+                )}
+              </section>
+            )}
+          </>
+        )
+      )}
+      {adding && categories.data && (
+        <ExpenseForm
+          categories={categories.data}
+          onClose={() => setAdding(false)}
+          onSaved={() => {
+            setAdding(false);
+            setSuccess("Expense added. Your overview is up to date.");
+            state.reload();
+          }}
+        />
+      )}
+    </>
+  );
+}
+function Summary({
+  label,
+  value,
+  note,
+  icon,
+  accent = false,
+  progress,
+}: {
+  label: string;
+  value: string;
+  note: string;
+  icon: React.ReactNode;
+  accent?: boolean;
+  progress?: number | null;
+}) {
+  return (
+    <section className={`summary-card ${accent ? "accent" : ""}`}>
+      <div className="summary-label">
+        {label}
+        <span>{icon}</span>
+      </div>
+      <strong>{value}</strong>
+      {progress !== undefined && progress !== null && (
+        <Progress value={progress} />
+      )}
+      <p>{note}</p>
+    </section>
+  );
+}

@@ -1,0 +1,172 @@
+# Daily Expense Tracker
+
+A full-stack expense tracker with a React/TypeScript frontend, Express REST API, and PostgreSQL through Prisma. Track expenses in INR, manage monthly and category budgets, and explore daily, monthly, and category analytics.
+
+## Requirements
+
+- Node.js 22.12+ (verified with Node.js 24) and npm 10+
+- PostgreSQL 16+ running locally or an accessible PostgreSQL service
+- A modern browser
+
+## Install and configure
+
+From the repository root:
+
+```sh
+npm install
+cp .env.example server/.env
+```
+
+Create a database role and two databases using a PostgreSQL administrator. For a standard installation, open `psql -U postgres postgres`; on Homebrew installations, use `psql postgres` with your operating-system user. Inside psql:
+
+```sql
+CREATE ROLE expense_app LOGIN;
+\password expense_app
+CREATE DATABASE expense_tracker OWNER expense_app;
+CREATE DATABASE expense_tracker_test OWNER expense_app;
+\q
+```
+
+The `\password` command prompts securely for your chosen password. Edit `server/.env`, replacing the placeholder in both URLs with that password (URL-encode special characters). The test database must be separate from your application database. Never commit this file.
+
+| Variable            | Purpose                                               |
+| ------------------- | ----------------------------------------------------- |
+| `DATABASE_URL`      | PostgreSQL application connection string              |
+| `TEST_DATABASE_URL` | Separate PostgreSQL database for integration tests    |
+| `CLIENT_ORIGIN`     | Exact browser origin, default `http://localhost:5173` |
+| `PORT`              | API port, default `4000`                              |
+| `NODE_ENV`          | `development`, `test`, or `production`                |
+
+Prisma loads `server/.env`; the API loads this file regardless of its working directory. The browser uses relative `/api` URLs and Vite proxies them to port 4000.
+
+```sh
+npm run prisma:generate
+npm run prisma:migrate
+npm run db:seed
+```
+
+The committed migration creates tables, indexes, foreign keys, and database CHECK constraints. Seeding verifies database connectivity; registration creates nine private default categories for each new user. No demo account or sample expenses are inserted.
+
+Apply migrations to the test database as well:
+
+```sh
+npm run db:migrate:test
+```
+
+To create future migrations during development: `npm exec -w server -- prisma migrate dev --name describe_change`. This requires permission to create a shadow database, or a separately configured shadow database. Applying the committed migrations does not require that permission.
+
+## Run
+
+Start both applications:
+
+```sh
+npm run dev
+```
+
+Open **http://localhost:5173** and register an account. The API runs at **http://localhost:4000/api**.
+
+Or start each in a separate terminal:
+
+```sh
+npm run dev:server
+npm run dev:client
+```
+
+## Verify
+
+```sh
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
+
+Backend tests exercise real PostgreSQL registration, login/logout, protected routes, complete expense CRUD, validation, cross-user access, budgets, and dashboard aggregates. They require `TEST_DATABASE_URL` (otherwise integration tests explicitly skip), create random test users, and clean up their own records. Configure and migrate `TEST_DATABASE_URL` first. Unit tests check password hashing, validation, month boundaries, and budget arithmetic. Frontend tests cover currency conversion, validation, and important UI behavior.
+
+```sh
+npm run test -w server
+npm run test -w client
+```
+
+## Production
+
+```sh
+npm ci
+npm run prisma:generate
+npm run prisma:migrate
+npm run build
+NODE_ENV=production npm run start -w server
+```
+
+Serve `client/dist` using a static server with SPA fallback to `index.html`, and reverse-proxy `/api` to the Express process. Set `CLIENT_ORIGIN` to the exact HTTPS site origin before starting the server. Production cookies require HTTPS; HTTP localhost is for development. `server/dist` contains the compiled backend. Keep PostgreSQL private, use a least-privilege database account, and provide environment variables securely. Authentication is same-site; deploying frontend and API on unrelated domains is not supported by the cookie configuration.
+
+## Structure
+
+```text
+client/src/
+  components/   navigation, reusable UI, chart components
+  hooks/        authentication and loading state
+  pages/        authentication, dashboard, expenses, budgets, categories, analytics
+  services/     centralized API client
+  types/        API contracts
+  utils/        money and date helpers
+server/
+  prisma/       schema, committed SQL migration, seed
+  src/
+    config/     environment and Prisma client
+    middleware/ session authentication
+    routes/     auth, resource, dashboard HTTP handlers
+    services/   ownership helpers, serialization, budget calculations
+    utils/      password/session cryptography and HTTP errors
+    validation/ Zod schemas
+    app.ts      middleware, routing, centralized errors
+    index.ts    server lifecycle
+  test/         unit and real-database integration tests
+```
+
+## Data model
+
+- **User** owns sessions, expenses, categories, and budgets; email is unique and normalized.
+- **Session** stores only a SHA-256 digest of a random opaque cookie token and an expiry. Logout revokes it immediately.
+- **Category** belongs to one user. Registration copies default categories into that user's account; custom categories have the same ownership guarantees. Names are unique within each user.
+- **Expense** references its user and category, with composite foreign keys enforcing matching ownership. Amounts use PostgreSQL integer minor units, and expense dates use PostgreSQL `date`.
+- **Budget** belongs to a user and month, with an optional category. Unique constraints allow one budget per category/month and one overall budget per month. Spending is computed from actual expenses.
+
+Amounts are integer paise (`amountCents` in the API), avoiding floating-point money arithmetic. A single amount must be positive and at most 100,000,000 paise (₹10 lakh). Budget percentages may exceed 100%; remaining amounts may be negative. An absent overall budget is returned as `null`. Dates are calendar dates; the browser supplies local today to dashboard queries.
+
+## REST API
+
+Success responses use `{ "data": ... }`; errors use `{ "error": { "message": "...", "details": ... } }`. All mutation requests require an `Origin` header matching `CLIENT_ORIGIN`; browsers supply it automatically. Use credentials/cookies when making API requests.
+
+| Method             | Endpoint                                        | Purpose                                            |
+| ------------------ | ----------------------------------------------- | -------------------------------------------------- |
+| POST               | `/api/auth/register`                            | Register (`name`, `email`, `password`) and sign in |
+| POST               | `/api/auth/login`                               | Sign in with email/password                        |
+| POST               | `/api/auth/logout`                              | Revoke session                                     |
+| GET                | `/api/auth/me`                                  | Current user                                       |
+| GET                | `/api/expenses`                                 | Search, filter, sort, paginate owned expenses      |
+| POST               | `/api/expenses`                                 | Create expense                                     |
+| GET / PUT / DELETE | `/api/expenses/:id`                             | Read, replace, delete owned expense                |
+| GET / POST         | `/api/categories`                               | List owned categories / create custom category     |
+| GET                | `/api/budgets?month=YYYY-MM`                    | Budgets including actual spending                  |
+| PUT                | `/api/budgets`                                  | Create/update monthly overall or category budget   |
+| DELETE             | `/api/budgets/:id`                              | Delete owned budget                                |
+| GET                | `/api/dashboard?month=YYYY-MM&today=YYYY-MM-DD` | Summary and analytics, including 12-month trends   |
+| GET                | `/api/health`                                   | Server liveness                                    |
+
+Expense filters: `search`, `categoryId`, inclusive `from` and `to`, `page`, `limit`, and `sort` (`date_desc`, `date_asc`, `amount_desc`, `amount_asc`). Expense writes accept `amountCents`, `categoryId`, `description`, `expenseDate`, `paymentMethod`, and optional `notes`. Payment methods: `CASH`, `CARD`, `BANK_TRANSFER`, `UPI`, `OTHER`. Budget writes accept `month`, `categoryId` (`null` for overall), and `amountCents`.
+
+Security includes scrypt password hashing with per-password salts, random session cookies, hashed database tokens, HttpOnly/SameSite cookies (Secure in production), mutation origin checks, auth rate limiting, Helmet headers, restricted CORS, Zod validation, parameterized database operations, ownership-scoped queries, and database-level ownership constraints. Sessions expire; expired records can be periodically removed by an operational cleanup job.
+
+## Browser verification
+
+With the development database migrated, install Chromium once and run the browser workflow:
+
+```sh
+npx playwright install chromium
+npm run test:e2e
+```
+
+Alternatively, use an installed Google Chrome: `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`. The test starts the development servers if needed, verifies registration, persistent login, custom categories, expense creation/edit/search/delete, budget arithmetic, charts, mobile layout/navigation, and logout/login. It uses a unique temporary account in the development database and deletes that account afterward. It never modifies existing accounts. Screenshots and failure traces go to ignored `test-results/`.
+
+The dependency lockfile includes a patched `deepmerge-ts` override for Prisma's configuration dependency. Prisma generation, migration application, schema drift checks, and tests have been verified with the override.

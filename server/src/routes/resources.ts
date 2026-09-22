@@ -1,0 +1,158 @@
+import { Router } from "express";
+import type { Prisma } from "@prisma/client";
+import { z } from "zod";
+import { db } from "../config/db.js";
+import { authenticate } from "../middleware/auth.js";
+import {
+  publicCategory,
+  publicExpense,
+  ownCategory,
+  budgetsFor,
+} from "../services/data.js";
+import { HttpError } from "../utils/errors.js";
+import * as schema from "../validation/index.js";
+export const resources = Router();
+resources.use(authenticate);
+resources.get("/categories", async (req, res) => {
+  res.json({
+    data: (
+      await db.category.findMany({
+        where: { userId: req.userId },
+        orderBy: [{ isDefault: "desc" }, { name: "asc" }],
+      })
+    ).map(publicCategory),
+  });
+});
+resources.post("/categories", async (req, res) => {
+  res.status(201).json({
+    data: publicCategory(
+      await db.category.create({
+        data: { ...schema.category.parse(req.body), userId: req.userId },
+      }),
+    ),
+  });
+});
+resources.get("/expenses", async (req, res) => {
+  const q = schema.expenseQuery.parse(req.query);
+  const where: Prisma.ExpenseWhereInput = {
+    userId: req.userId,
+    categoryId: q.categoryId,
+    ...(q.search
+      ? {
+          OR: [
+            { description: { contains: q.search, mode: "insensitive" } },
+            { notes: { contains: q.search, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+    expenseDate: {
+      ...(q.from ? { gte: new Date(q.from) } : {}),
+      ...(q.to ? { lte: new Date(q.to) } : {}),
+    },
+  };
+  const orderBy: Prisma.ExpenseOrderByWithRelationInput = q.sort.startsWith(
+    "amount",
+  )
+    ? { amountCents: q.sort.endsWith("asc") ? "asc" : "desc" }
+    : { expenseDate: q.sort.endsWith("asc") ? "asc" : "desc" };
+  const [items, total] = await db.$transaction([
+    db.expense.findMany({
+      where,
+      include: { category: true },
+      orderBy: [orderBy, { id: "asc" }],
+      skip: (q.page - 1) * q.limit,
+      take: q.limit,
+    }),
+    db.expense.count({ where }),
+  ]);
+  res.json({
+    data: {
+      items: items.map(publicExpense),
+      total,
+      page: q.page,
+      limit: q.limit,
+    },
+  });
+});
+resources.post("/expenses", async (req, res) => {
+  const input = schema.expense.parse(req.body);
+  await ownCategory(req.userId, input.categoryId);
+  res.status(201).json({
+    data: publicExpense(
+      await db.expense.create({
+        data: {
+          ...input,
+          expenseDate: new Date(input.expenseDate),
+          userId: req.userId,
+        },
+        include: { category: true },
+      }),
+    ),
+  });
+});
+resources.get("/expenses/:id", async (req, res) => {
+  const expense = await db.expense.findFirst({
+    where: { id: schema.id.parse(req.params.id), userId: req.userId },
+    include: { category: true },
+  });
+  if (!expense) throw new HttpError(404, "Expense not found");
+  res.json({ data: publicExpense(expense) });
+});
+resources.put("/expenses/:id", async (req, res) => {
+  const id = schema.id.parse(req.params.id);
+  const input = schema.expense.parse(req.body);
+  await ownCategory(req.userId, input.categoryId);
+  const result = await db.expense.updateMany({
+    where: { id, userId: req.userId },
+    data: { ...input, expenseDate: new Date(input.expenseDate) },
+  });
+  if (!result.count) throw new HttpError(404, "Expense not found");
+  res.json({
+    data: publicExpense(
+      await db.expense.findFirstOrThrow({
+        where: { id, userId: req.userId },
+        include: { category: true },
+      }),
+    ),
+  });
+});
+resources.delete("/expenses/:id", async (req, res) => {
+  const result = await db.expense.deleteMany({
+    where: { id: schema.id.parse(req.params.id), userId: req.userId },
+  });
+  if (!result.count) throw new HttpError(404, "Expense not found");
+  res.json({ data: null });
+});
+resources.get("/budgets", async (req, res) => {
+  const { month } = z.object({ month: schema.monthString }).parse(req.query);
+  res.json({ data: await budgetsFor(req.userId, month) });
+});
+resources.put("/budgets", async (req, res) => {
+  const input = schema.budget.parse(req.body);
+  if (input.categoryId) await ownCategory(req.userId, input.categoryId);
+  await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${req.userId + input.month}))`;
+    const existing = await tx.budget.findFirst({
+      where: {
+        userId: req.userId,
+        month: input.month,
+        categoryId: input.categoryId,
+      },
+    });
+    if (existing)
+      await tx.budget.update({
+        where: { id: existing.id },
+        data: { amountCents: input.amountCents },
+      });
+    else await tx.budget.create({ data: { ...input, userId: req.userId } });
+  });
+  const all = await budgetsFor(req.userId, input.month);
+  res.json({ data: all.find((b) => b.categoryId === input.categoryId) });
+});
+resources.delete("/budgets/:id", async (req, res) => {
+  const result = await db.budget.deleteMany({
+    where: { id: schema.id.parse(req.params.id), userId: req.userId },
+  });
+  if (!result.count) throw new HttpError(404, "Budget not found");
+  res.json({ data: null });
+});
