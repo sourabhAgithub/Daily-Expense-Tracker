@@ -688,6 +688,9 @@ textarea {
   color: #244832;
   box-shadow: 0 20px 100px #12352425;
   max-height: 90vh;
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .modal::backdrop {
   background: #183c3060;

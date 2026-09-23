@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { X, Inbox, LoaderCircle } from "lucide-react";
 export function Loading() {
@@ -55,9 +55,44 @@ export function Modal({
   busy?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    ref.current?.showModal();
-    return () => ref.current?.close();
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+
+    const body = document.body;
+    const root = document.documentElement;
+    const scrollX = window.scrollX;
+    const scrollY = window.scrollY;
+    const scrollbarWidth = Math.max(0, window.innerWidth - root.clientWidth);
+    const paddingRight = getComputedStyle(body).paddingRight;
+    const previousOverflow = root.style.overflow;
+    const previousBody = {
+      position: body.style.position,
+      top: body.style.top,
+      left: body.style.left,
+      width: body.style.width,
+      overflow: body.style.overflow,
+      paddingRight: body.style.paddingRight,
+    };
+
+    // Fix the page in place for touch browsers as well as desktop wheel scrolling.
+    root.style.overflow = "hidden";
+    Object.assign(body.style, {
+      position: "fixed",
+      top: `-${scrollY}px`,
+      left: `-${scrollX}px`,
+      width: "100%",
+      overflow: "hidden",
+      paddingRight: `calc(${paddingRight} + ${scrollbarWidth}px)`,
+    });
+    dialog.showModal();
+
+    return () => {
+      dialog.close();
+      Object.assign(body.style, previousBody);
+      root.style.overflow = previousOverflow;
+      window.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
+    };
   }, []);
   return (
     <dialog

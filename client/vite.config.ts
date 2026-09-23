@@ -5,7 +5,11 @@ export default defineConfig({
   build: {
     rollupOptions: { output: { manualChunks: { charts: ["recharts"] } } },
   },
-  server: { port: 5173, proxy: { "/api": "http://localhost:4000" } },
+  server: {
+    port: 5173,
+    strictPort: true,
+    proxy: { "/api": "http://localhost:4000" },
+  },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
