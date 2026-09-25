@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import {
   AreaChart,
   Area,
@@ -86,7 +87,13 @@ export function TrendChart({
     </div>
   );
 }
-export function CategoryChart({ data }: { data: Dashboard }) {
+export function CategoryChart({
+  data,
+  month,
+}: {
+  data: Dashboard;
+  month?: string;
+}) {
   if (!data.categorySpending.length)
     return (
       <Empty
@@ -117,13 +124,32 @@ export function CategoryChart({ data }: { data: Dashboard }) {
         </ResponsiveContainer>
       </div>
       <div className="chart-legend">
-        {data.categorySpending.map((c) => (
-          <div key={c.categoryId}>
-            <span className="category-dot" style={{ background: c.color }} />
-            <span>{c.name}</span>
-            <strong>{money(c.amountCents)}</strong>
-          </div>
-        ))}
+        {data.categorySpending.map((c) => {
+          const content = (
+            <>
+              <span className="category-dot" style={{ background: c.color }} />
+              <span>{c.name}</span>
+              <strong>{money(c.amountCents)}</strong>
+            </>
+          );
+          const end = month ? new Date(`${month}-01T00:00:00Z`) : null;
+          if (end) {
+            end.setUTCMonth(end.getUTCMonth() + 1);
+            end.setUTCDate(0);
+          }
+          return month && end ? (
+            <Link
+              className="category-drilldown"
+              key={c.categoryId}
+              aria-label={`View ${c.name} expenses for ${month}`}
+              to={`/expenses?${new URLSearchParams({ categoryId: c.categoryId, from: `${month}-01`, to: end.toISOString().slice(0, 10) })}`}
+            >
+              {content}
+            </Link>
+          ) : (
+            <div key={c.categoryId}>{content}</div>
+          );
+        })}
       </div>
     </div>
   );
@@ -133,7 +159,7 @@ export function BudgetChart({ data }: { data: Dashboard }) {
     return (
       <Empty
         title="Give your money a plan"
-        description="Set a monthly or category budget to compare your spending."
+        description="Set a monthly budget to compare your spending."
       />
     );
   return (

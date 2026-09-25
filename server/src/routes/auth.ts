@@ -1,3 +1,4 @@
+import { LOGIN_ERROR } from "../utils/authMessages.js";
 import { Router, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import { db } from "../config/db.js";
@@ -18,7 +19,18 @@ const limiter = rateLimit({
   limit: 30,
   standardHeaders: "draft-7",
   legacyHeaders: false,
-  message: { error: { message: "Too many attempts. Try again later." } },
+  handler: (req, res) => {
+    res
+      .status(429)
+      .json({
+        error: {
+          message:
+            req.path === "/login"
+              ? LOGIN_ERROR
+              : "Too many attempts. Try again later.",
+        },
+      });
+  },
   skip: () => process.env.NODE_ENV === "test",
 });
 const cookie = {
@@ -61,14 +73,16 @@ auth.post("/register", limiter, async (req, res) => {
   res.status(201).json({ data: { user } });
 });
 auth.post("/login", limiter, async (req, res) => {
-  const input = schema.login.parse(req.body);
+  const parsed = schema.login.safeParse(req.body);
+  if (!parsed.success) throw new HttpError(401, LOGIN_ERROR);
+  const input = parsed.data;
   const found = await db.user.findUnique({ where: { email: input.email } });
   const fallback = "00000000000000000000000000000000:" + "00".repeat(64);
   const valid = await verifyPassword(
     input.password,
     found?.passwordHash || fallback,
   );
-  if (!found || !valid) throw new HttpError(401, "Invalid email or password");
+  if (!found || !valid) throw new HttpError(401, LOGIN_ERROR);
   await session(res, found.id);
   res.json({
     data: { user: { id: found.id, name: found.name, email: found.email } },

@@ -39,32 +39,43 @@ export const budgetValues = (amountCents: number, spentCents: number) => ({
   remainingCents: amountCents - spentCents,
   percentageUsed: Math.round((spentCents / amountCents) * 10000) / 100,
 });
-export async function budgetsFor(userId: string, month: string) {
-  const [budgets, groups] = await Promise.all([
-    db.budget.findMany({
-      where: { userId, month },
-      include: { category: true },
-      orderBy: { createdAt: "asc" },
+export async function budgetsFor(
+  userId: string,
+  month: string,
+  includePrevious = false,
+) {
+  const range = monthRange(month);
+  const budgets = await db.budget.findMany({
+    where: {
+      userId,
+      ...(!includePrevious ? { period: "MONTHLY", categoryId: null } : {}),
+      periodStart: { lt: range.lt },
+      periodEnd: { gt: range.gte },
+    },
+    include: { category: true },
+    orderBy: { createdAt: "asc" },
+  });
+  return Promise.all(
+    budgets.map(async (b) => {
+      const sum = await db.expense.aggregate({
+        where: {
+          userId,
+          ...(b.categoryId ? { categoryId: b.categoryId } : {}),
+          expenseDate: { gte: b.periodStart, lt: b.periodEnd },
+        },
+        _sum: { amountCents: true },
+      });
+      return {
+        id: b.id,
+        month: b.month,
+        period: b.period,
+        periodStart: b.periodStart.toISOString().slice(0, 10),
+        periodEnd: b.periodEnd.toISOString().slice(0, 10),
+        categoryId: b.categoryId,
+        category: b.category ? publicCategory(b.category) : null,
+        amountCents: b.amountCents,
+        ...budgetValues(b.amountCents, sum._sum.amountCents || 0),
+      };
     }),
-    db.expense.groupBy({
-      by: ["categoryId"],
-      where: { userId, expenseDate: monthRange(month) },
-      _sum: { amountCents: true },
-    }),
-  ]);
-  const total = groups.reduce((n, g) => n + (g._sum.amountCents || 0), 0);
-  return budgets.map((b) => ({
-    id: b.id,
-    month: b.month,
-    categoryId: b.categoryId,
-    category: b.category ? publicCategory(b.category) : null,
-    amountCents: b.amountCents,
-    ...budgetValues(
-      b.amountCents,
-      b.categoryId
-        ? groups.find((g) => g.categoryId === b.categoryId)?._sum.amountCents ||
-            0
-        : total,
-    ),
-  }));
+  );
 }

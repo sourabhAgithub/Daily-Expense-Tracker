@@ -1,6 +1,6 @@
 # Daily Expense Tracker
 
-A full-stack expense tracker with a React/TypeScript frontend, Express REST API, and PostgreSQL through Prisma. Track expenses in INR, manage monthly and category budgets, and explore daily, monthly, and category analytics.
+A full-stack expense tracker with a React/TypeScript frontend, Express REST API, and PostgreSQL through Prisma. Track expenses in INR, manage a single overall budget per month, and explore daily, monthly, and yearly category analytics.
 
 ## Requirements
 
@@ -159,7 +159,7 @@ server/
 - **Session** stores only a SHA-256 digest of a random opaque cookie token and an expiry. Logout revokes it immediately.
 - **Category** belongs to one user. Registration copies default categories into that user's account; custom categories have the same ownership guarantees. Names are unique within each user.
 - **Expense** references its user and category, with composite foreign keys enforcing matching ownership. Amounts use PostgreSQL integer minor units, and expense dates use PostgreSQL `date`.
-- **Budget** belongs to a user and month, with an optional category. Unique constraints allow one budget per category/month and one overall budget per month. Spending is computed from actual expenses.
+- **Budget** belongs to a user. New and edited budgets are monthly overall limits, unique per user/month. Spending totals all expenses in that calendar month. Period columns remain for migration compatibility. Previously saved category and non-monthly budgets are preserved under “Previous budgets”, cannot be edited or converted, and are excluded from dashboard calculations. They can be explicitly deleted.
 
 Amounts are integer paise (`amountCents` in the API), avoiding floating-point money arithmetic. A single amount must be positive and at most 100,000,000 paise (₹10 lakh). Budget percentages may exceed 100%; remaining amounts may be negative. An absent overall budget is returned as `null`. Dates are calendar dates; the browser supplies local today to dashboard queries.
 
@@ -178,12 +178,13 @@ Success responses use `{ "data": ... }`; errors use `{ "error": { "message": "..
 | GET / PUT / DELETE | `/api/expenses/:id`                             | Read, replace, delete owned expense                |
 | GET / POST         | `/api/categories`                               | List owned categories / create custom category     |
 | GET                | `/api/budgets?month=YYYY-MM`                    | Budgets including actual spending                  |
-| PUT                | `/api/budgets`                                  | Create/update monthly overall or category budget   |
+| PUT                | `/api/budgets`                                  | Create/update a monthly overall budget   |
 | DELETE             | `/api/budgets/:id`                              | Delete owned budget                                |
 | GET                | `/api/dashboard?month=YYYY-MM&today=YYYY-MM-DD` | Summary and analytics, including 12-month trends   |
 | GET                | `/api/health`                                   | Server liveness                                    |
 
-Expense filters: `search`, `categoryId`, inclusive `from` and `to`, `page`, `limit`, and `sort` (`date_desc`, `date_asc`, `amount_desc`, `amount_asc`). Expense writes accept `amountCents`, `categoryId`, `description`, `expenseDate`, `paymentMethod`, and optional `notes`. Payment methods: `CASH`, `CARD`, `BANK_TRANSFER`, `UPI`, `OTHER`. Budget writes accept `month`, `categoryId` (`null` for overall), and `amountCents`.
+Expense filters: `search`, `categoryId`, inclusive `from` and `to`, `page`, `limit`, and `sort` (`date_desc`, `date_asc`, `amount_desc`, `amount_asc`). Expense writes accept `amountCents`, `categoryId`, `description`, `expenseDate`, `paymentMethod`, and optional `notes`. Payment methods: `CASH`, `CARD`, `BANK_TRANSFER`, `UPI`, `OTHER`. Budget writes accept `month` (`YYYY-MM`), `amountCents`, and optional `id` to edit an owned monthly budget. Saving the same month without `id` updates its limit. The API rejects non-monthly periods and non-null categories. The budget list includes previous records overlapping the selected month for reference; dashboard summaries and comparisons include only the monthly overall budget. Remaining budget = monthly limit − all spending dated in that month. Apply migrations with `npm run prisma:migrate` before starting the updated server. The already-created period migration is retained unchanged so databases that applied it remain compatible; this monthly-only change requires no additional migration.
+
 
 Security includes scrypt password hashing with per-password salts, random session cookies, hashed database tokens, HttpOnly/SameSite cookies (Secure in production), mutation origin checks, auth rate limiting, Helmet headers, restricted CORS, Zod validation, parameterized database operations, ownership-scoped queries, and database-level ownership constraints. Sessions expire; expired records can be periodically removed by an operational cleanup job.
 
@@ -199,3 +200,11 @@ npm run test:e2e
 Alternatively, use an installed Google Chrome: `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`. The test starts the development servers if needed, verifies registration, persistent login, custom categories, expense creation/edit/search/delete, budget arithmetic, charts, mobile layout/navigation, and logout/login. It uses a unique temporary account in the development database and deletes that account afterward. It never modifies existing accounts. Screenshots and failure traces go to ignored `test-results/`.
 
 The dependency lockfile includes a patched `deepmerge-ts` override for Prisma's configuration dependency. Prisma generation, migration application, schema drift checks, and tests have been verified with the override.
+
+### Guest mode
+
+The login page offers **Continue as guest**. Expenses, custom categories, monthly budgets, and derived analytics use a separate `daybook:guest-data:v1` localStorage record. No guest records or accounts are created in PostgreSQL, and the guest adapter never sends API requests. The active guest mode uses sessionStorage, survives refresh in that tab, and ends with **Exit guest mode and sign in**. Guest data remains available when returning as a guest in the same browser; clearing site storage removes it. It does not sync between devices or merge into an account on sign-in. Saved account data still requires the existing server authentication. Browser storage must be enabled; failed storage writes show an error rather than silently losing data or falling back to the backend.
+
+### Analytics comparisons
+
+Analytics compares the selected month with the previous month. Past months use full calendar months. The current month uses matching elapsed days in both months; if the previous month is shorter, both ranges stop at its last day. Exact date ranges are displayed. Future months have no comparison, and a zero previous total shows no percentage rather than dividing by zero. Signed-in comparisons are calculated by the backend from owner-scoped expense aggregates; guest comparisons use only local data. Category links open expense history with the selected category and calendar-month date range, preserved in the URL. The budget-progress card shows monthly spending, limit, remaining/over-budget amounts and an action to add or edit the budget.

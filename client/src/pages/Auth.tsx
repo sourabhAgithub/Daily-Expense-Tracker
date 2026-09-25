@@ -4,12 +4,13 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Leaf, ArrowUpRight, Check } from "lucide-react";
 import { api } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
-import { ErrorMessage } from "../components/ui";
+import { ErrorMessage, Loading } from "../components/ui";
 export function Auth({ register = false }: { register?: boolean }) {
-  const { user, setUser } = useAuth();
+  const { user, setUser, startGuest, loading } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  if (loading) return <Loading />;
   if (user) return <Navigate to="/" replace />;
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -29,8 +30,12 @@ export function Auth({ register = false }: { register?: boolean }) {
           );
       setUser(result.user);
       navigate("/", { replace: true });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to sign in.");
+    } catch {
+      setError(
+        register
+          ? "Unable to create your account. Check your details or try again later."
+          : "Unable to sign in. Check your email and password, or try again later.",
+      );
     } finally {
       setBusy(false);
     }
@@ -128,6 +133,34 @@ export function Auth({ register = false }: { register?: boolean }) {
               <ArrowUpRight size={18} />
             </button>
           </form>
+          {!register && (
+            <div className="guest-entry">
+              <button
+                type="button"
+                className="button secondary full"
+                disabled={busy}
+                onClick={() => {
+                  setError("");
+                  try {
+                    startGuest();
+                    navigate("/", { replace: true });
+                  } catch (e) {
+                    setError(
+                      e instanceof Error
+                        ? e.message
+                        : "Guest mode requires browser storage.",
+                    );
+                  }
+                }}
+              >
+                Continue as guest
+              </button>
+              <p className="field-help">
+                Try the app without an account. Guest data stays in this browser
+                only. <br /> Sign in to access your saved account data.
+              </p>
+            </div>
+          )}
           <p className="auth-switch">
             {register ? "Already have an account?" : "New to Daybook?"}{" "}
             <Link to={register ? "/login" : "/register"}>

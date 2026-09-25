@@ -8,6 +8,7 @@ import {
   publicExpense,
   ownCategory,
   budgetsFor,
+  monthRange,
 } from "../services/data.js";
 import { HttpError } from "../utils/errors.js";
 import * as schema from "../validation/index.js";
@@ -125,29 +126,44 @@ resources.delete("/expenses/:id", async (req, res) => {
 });
 resources.get("/budgets", async (req, res) => {
   const { month } = z.object({ month: schema.monthString }).parse(req.query);
-  res.json({ data: await budgetsFor(req.userId, month) });
+  res.json({ data: await budgetsFor(req.userId, month, true) });
 });
 resources.put("/budgets", async (req, res) => {
   const input = schema.budget.parse(req.body);
-  if (input.categoryId) await ownCategory(req.userId, input.categoryId);
-  await db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${req.userId + input.month}))`;
+  const range = monthRange(input.month);
+  const saved = await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${req.userId}))`;
+    const data = {
+      userId: req.userId,
+      month: range.gte.toISOString().slice(0, 7),
+      period: input.period,
+      periodStart: range.gte,
+      periodEnd: range.lt,
+      categoryId: input.categoryId,
+      amountCents: input.amountCents,
+    };
     const existing = await tx.budget.findFirst({
-      where: {
-        userId: req.userId,
-        month: input.month,
-        categoryId: input.categoryId,
-      },
+      where: input.id
+        ? { id: input.id, userId: req.userId }
+        : {
+            userId: req.userId,
+            period: input.period,
+            periodStart: range.gte,
+            categoryId: input.categoryId,
+          },
     });
-    if (existing)
-      await tx.budget.update({
-        where: { id: existing.id },
-        data: { amountCents: input.amountCents },
-      });
-    else await tx.budget.create({ data: { ...input, userId: req.userId } });
+    if (input.id && !existing) throw new HttpError(404, "Budget not found");
+    if (existing && (existing.period !== "MONTHLY" || existing.categoryId))
+      throw new HttpError(
+        400,
+        "Previous budgets cannot be converted. Add a monthly budget instead.",
+      );
+    return existing
+      ? tx.budget.update({ where: { id: existing.id }, data })
+      : tx.budget.create({ data });
   });
-  const all = await budgetsFor(req.userId, input.month);
-  res.json({ data: all.find((b) => b.categoryId === input.categoryId) });
+  const all = await budgetsFor(req.userId, saved.month);
+  res.json({ data: all.find((b) => b.id === saved.id) });
 });
 resources.delete("/budgets/:id", async (req, res) => {
   const result = await db.budget.deleteMany({

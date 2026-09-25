@@ -1,4 +1,5 @@
 export interface User {
+  isGuest?: boolean;
   id: string;
   name: string;
   email: string;
@@ -36,7 +37,11 @@ export interface ExpensePage {
   page: number;
   limit: number;
 }
+export type BudgetPeriod = "YEARLY" | "MONTHLY" | "WEEKLY" | "DAILY";
 export interface Budget {
+  period: BudgetPeriod;
+  periodStart: string;
+  periodEnd: string;
   id: string;
   month: string;
   categoryId: string | null;
@@ -46,7 +51,21 @@ export interface Budget {
   remainingCents: number;
   percentageUsed: number;
 }
+export interface MonthComparison {
+  previousMonth: string;
+  partial: boolean;
+  currentFrom: string;
+  currentTo: string;
+  previousFrom: string;
+  previousTo: string;
+  currentCents: number;
+  previousCents: number;
+  differenceCents: number;
+  percentageChange: number | null;
+}
 export interface Dashboard {
+  monthComparison?: MonthComparison | null;
+  monthlyBudget?: Budget | null;
   todayCents: number;
   monthCents: number;
   budgetCents: number | null;

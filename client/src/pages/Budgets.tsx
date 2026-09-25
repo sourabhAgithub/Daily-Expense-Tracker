@@ -1,16 +1,10 @@
 import { useState } from "react";
-import type { FormEvent } from "react";
 import { Plus, Pencil, Trash2, Wallet } from "lucide-react";
 import { api } from "../services/api";
 import { useLoad } from "../hooks/useLoad";
 import type { Budget } from "../types";
-import {
-  amountInput,
-  currentMonth,
-  money,
-  parseAmount,
-  monthLabel,
-} from "../utils/format";
+import { currentMonth, money, monthLabel } from "../utils/format";
+import { BudgetForm } from "../components/BudgetForm";
 import {
   PageHeader,
   Loading,
@@ -23,34 +17,15 @@ import {
 export function Budgets() {
   const [month, setMonth] = useState(currentMonth());
   const state = useLoad(() => api.budgets(month), month);
-  const categories = useLoad(api.categories);
+  const monthly =
+    state.data?.filter((b) => b.period === "MONTHLY" && !b.categoryId) || [];
+  const previous =
+    state.data?.filter((b) => b.period !== "MONTHLY" || b.categoryId) || [];
   const [editing, setEditing] = useState<Budget | "new" | null>(null);
   const [deleting, setDeleting] = useState<Budget | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    setBusy(true);
-    setError("");
-    try {
-      await api.saveBudget(
-        month,
-        editing && editing !== "new"
-          ? editing.categoryId
-          : String(form.get("categoryId")) || null,
-        parseAmount(String(form.get("amount"))),
-      );
-      setEditing(null);
-      setSuccess("Budget saved. Your plan is ready.");
-      state.reload();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to save budget");
-    } finally {
-      setBusy(false);
-    }
-  }
   async function remove() {
     if (!deleting) return;
     setBusy(true);
@@ -69,8 +44,8 @@ export function Budgets() {
     <>
       <PageHeader
         eyebrow="A PLAN FOR YOUR PRIORITIES"
-        title="Make room for more"
-        description="Set thoughtful limits. Keep the things that matter in reach."
+        title="Your monthly budget"
+        description="Add your monthly budget to see how much you spend across categories and how much you have left."
         action={
           <div className="header-actions">
             <input
@@ -83,29 +58,30 @@ export function Budgets() {
             />
             <button
               className="button primary"
-              disabled={!categories.data}
               onClick={() => {
                 setError("");
-                setEditing("new");
+                setEditing(monthly[0] || "new");
               }}
             >
               <Plus size={18} />
-              Set a budget
+              {monthly.length
+                ? "Edit monthly budget"
+                : "Add your monthly budget"}
             </button>
           </div>
         }
       />
       <Success message={success} />
-      <ErrorMessage message={state.error || categories.error} />
+      <ErrorMessage message={state.error} />
       <div className="section-kicker">
         {monthLabel(month)}
         <span>YOUR SPENDING PLAN</span>
       </div>
       {state.loading ? (
         <Loading />
-      ) : state.data?.length ? (
+      ) : monthly.length ? (
         <div className="budget-grid">
-          {state.data.map((b) => (
+          {monthly.map((b) => (
             <section
               key={b.id}
               className={`panel budget-card ${!b.categoryId ? "overall-budget" : ""}`}
@@ -117,11 +93,14 @@ export function Budgets() {
                 >
                   <Wallet size={23} />
                 </span>
-                <h2>{b.category?.name || "Overall monthly budget"}</h2>
+                <h2>
+                  {b.category?.name ||
+                    `${b.period === "DAILY" ? "Per day" : b.period.toLowerCase()} budget`}
+                </h2>
                 <div className="row-actions">
                   <button
                     className="icon-button"
-                    aria-label={`Edit ${b.category?.name || "overall"} budget`}
+                    aria-label={`Edit ${b.category?.name || b.period.toLowerCase()} budget`}
                     onClick={() => {
                       setError("");
                       setEditing(b);
@@ -131,7 +110,7 @@ export function Budgets() {
                   </button>
                   <button
                     className="icon-button danger-icon"
-                    aria-label={`Delete ${b.category?.name || "overall"} budget`}
+                    aria-label={`Delete ${b.category?.name || b.period.toLowerCase()} budget`}
                     onClick={() => {
                       setError("");
                       setDeleting(b);
@@ -141,6 +120,12 @@ export function Budgets() {
                   </button>
                 </div>
               </div>
+              <p className="muted">
+                {b.periodStart} –{" "}
+                {new Date(new Date(b.periodEnd).valueOf() - 86400000)
+                  .toISOString()
+                  .slice(0, 10)}
+              </p>
               <div className="budget-amount">
                 {money(b.spentCents)}
                 <span>of {money(b.amountCents)}</span>
@@ -163,14 +148,13 @@ export function Budgets() {
           <section className="panel">
             <Empty
               title="Give your money a direction"
-              description="Create an overall monthly budget, then add category budgets for more focus."
+              description="Add your monthly budget to track spending and see what remains."
               action={
                 <button
                   className="button primary"
                   onClick={() => setEditing("new")}
-                  disabled={!categories.data}
                 >
-                  Set your first budget
+                  Add your monthly budget
                 </button>
               }
             />
@@ -178,64 +162,45 @@ export function Budgets() {
         )
       )}
       <p className="budget-footnote">
-        Overall and category budgets are separate limits, not added together.
-        Actual spending updates automatically as you record expenses.
+        Remaining budget = monthly budget − spending this month. All expense
+        categories count toward the same monthly limit.<br/> See Overview for where
+        your money is spent.
       </p>
-      {editing && (
-        <Modal
-          busy={busy}
-          title={editing === "new" ? "Set a monthly budget" : "Edit budget"}
-          onClose={() => setEditing(null)}
-        >
-          <p className="muted">
-            Plan for {monthLabel(month)}. Saving an existing category updates
-            its budget.
+      {previous.length > 0 && (
+        <details className="panel">
+          <summary>Previous budgets ({previous.length})</summary>
+          <p>
+            These older category or non-monthly budgets are preserved for
+            reference and excluded from your monthly budget calculations.
           </p>
-          <ErrorMessage message={error} />
-          <form onSubmit={submit}>
-            <label>
-              Budget for
-              <select
-                name="categoryId"
-                disabled={editing !== "new"}
-                defaultValue={editing === "new" ? "" : editing.categoryId || ""}
-              >
-                <option value="">Overall monthly spending</option>
-                {categories.data?.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Monthly limit (₹)
-              <input
-                autoFocus
-                name="amount"
-                inputMode="decimal"
-                required
-                placeholder="0.00"
-                defaultValue={
-                  editing === "new" ? "" : amountInput(editing.amountCents)
-                }
-              />
-            </label>
-            <div className="form-actions">
+          {previous.map((b) => (
+            <p key={b.id}>
+              {b.category?.name || b.period.toLowerCase()} · {b.periodStart} ·{" "}
+              {money(b.amountCents)}{" "}
               <button
                 className="button secondary"
-                type="button"
-                onClick={() => setEditing(null)}
-                disabled={busy}
+                onClick={() => {
+                  setError("");
+                  setDeleting(b);
+                }}
               >
-                Cancel
+                Remove previous budget
               </button>
-              <button className="button primary" disabled={busy}>
-                {busy ? "Saving…" : "Save budget"}
-              </button>
-            </div>
-          </form>
-        </Modal>
+            </p>
+          ))}
+        </details>
+      )}
+      {editing && (
+        <BudgetForm
+          month={month}
+          budget={editing === "new" ? undefined : editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            setSuccess("Budget saved. Your plan is ready.");
+            state.reload();
+          }}
+        />
       )}
       {deleting && (
         <Modal
@@ -244,8 +209,9 @@ export function Budgets() {
           onClose={() => setDeleting(null)}
         >
           <p className="muted">
-            Remove the {deleting.category?.name || "overall monthly"} budget for{" "}
-            {monthLabel(month)}? Your expenses will stay in your history.
+            Remove the{" "}
+            {deleting.category?.name || deleting.period.toLowerCase()} budget
+            for {monthLabel(month)}? Your expenses will stay in your history.
           </p>
           <ErrorMessage message={error} />
           <div className="form-actions">

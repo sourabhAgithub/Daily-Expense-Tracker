@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import { Plus, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { api } from "../services/api";
@@ -15,12 +16,26 @@ import {
 import { ExpenseForm } from "../components/ExpenseForm";
 import { ExpenseTable } from "../components/ExpenseTable";
 export function Expenses() {
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [sort, setSort] = useState("date_desc");
+  const [params, setParams] = useSearchParams();
+  const page = Math.max(1, Number(params.get("page")) || 1);
+  const search = params.get("search") || "";
+  const category = params.get("categoryId") || "";
+  const from = params.get("from") || "";
+  const to = params.get("to") || "";
+  const sort = params.get("sort") || "date_desc";
+  function setParam(key: string, value: string) {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    if (key !== "page") next.delete("page");
+    setParams(next, { replace: true });
+  }
+  const setPage = (value: number) => setParam("page", String(value));
+  const setSearch = (value: string) => setParam("search", value);
+  const setCategory = (value: string) => setParam("categoryId", value);
+  const setFrom = (value: string) => setParam("from", value);
+  const setTo = (value: string) => setParam("to", value);
+  const setSort = (value: string) => setParam("sort", value);
   const [editing, setEditing] = useState<Expense | "new" | null>(null);
   const [deleting, setDeleting] = useState<Expense | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,7 +54,6 @@ export function Expenses() {
   const categories = useLoad(api.categories);
   function filter(setter: (v: string) => void, value: string) {
     setter(value);
-    setPage(1);
   }
   async function remove() {
     if (!deleting) return;
@@ -137,11 +151,9 @@ export function Expenses() {
             <button
               className="text-link"
               onClick={() => {
-                setSearch("");
-                setCategory("");
-                setFrom("");
-                setTo("");
-                setPage(1);
+                setParams(sort === "date_desc" ? {} : { sort }, {
+                  replace: true,
+                });
               }}
             >
               Clear filters

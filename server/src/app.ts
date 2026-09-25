@@ -1,3 +1,4 @@
+import { LOGIN_ERROR } from "./utils/authMessages.js";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -42,10 +43,29 @@ if (config.serveClient) app.use(frontend());
 app.use((_req, _res, next) => next(new HttpError(404, "Route not found")));
 const errorHandler: express.ErrorRequestHandler = (
   error: unknown,
-  _req,
+  req,
   res,
   _next,
 ) => {
+  if (req.path === "/api/auth/login" && req.method === "POST") {
+    const tooLarge =
+      error &&
+      typeof error === "object" &&
+      "type" in error &&
+      error.type === "entity.too.large";
+    const malformed = error instanceof SyntaxError && "body" in error;
+    const status =
+      error instanceof HttpError
+        ? error.status
+        : tooLarge
+          ? 413
+          : malformed
+            ? 400
+            : 500;
+    if (status === 500) console.error(error);
+    res.status(status).json({ error: { message: LOGIN_ERROR } });
+    return;
+  }
   if (
     error &&
     typeof error === "object" &&

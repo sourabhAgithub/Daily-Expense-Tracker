@@ -1,3 +1,4 @@
+import { beginGuest, isGuestMode } from "../services/guest";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { User } from "../types";
@@ -7,29 +8,47 @@ interface AuthContextType {
   loading: boolean;
   setUser: (user: User | null) => void;
   logout: () => Promise<void>;
+  startGuest: () => void;
 }
 const AuthContext = createContext<AuthContextType | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
+    let active = true;
     api
       .me()
-      .then((data) => setUser(data.user))
-      .catch(() => setUser(null))
-      .finally(() => setLoading(false));
+      .then((data) => {
+        if (active) setUser(data.user);
+      })
+      .catch(() => {
+        if (active) setUser(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
   useEffect(() => {
-    const expire = () => setUser(null);
+    const expire = () => {
+      if (!isGuestMode()) setUser(null);
+    };
     window.addEventListener(SESSION_EXPIRED_EVENT, expire);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, expire);
   }, []);
+  function startGuest() {
+    setUser(beginGuest());
+  }
   async function logout() {
     await api.logout();
     setUser(null);
   }
   return (
-    <AuthContext.Provider value={{ user, loading, setUser, logout }}>
+    <AuthContext.Provider
+      value={{ user, loading, setUser, logout, startGuest }}
+    >
       {children}
     </AuthContext.Provider>
   );

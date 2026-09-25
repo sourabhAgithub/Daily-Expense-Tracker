@@ -38,11 +38,15 @@ export const expense = z.object({
   paymentMethod: z.enum(["CASH", "CARD", "BANK_TRANSFER", "UPI", "OTHER"]),
   notes: z.string().trim().max(2000).nullable().optional(),
 });
-export const budget = z.object({
-  month: monthString,
-  categoryId: z.string().uuid().nullable().default(null),
-  amountCents: money,
-});
+export const budget = z
+  .object({
+    id: z.string().uuid().optional(),
+    period: z.literal("MONTHLY").default("MONTHLY"),
+    month: monthString,
+    categoryId: z.null().default(null),
+    amountCents: money,
+  })
+  .strict();
 export const expenseQuery = z
   .object({
     search: z.string().max(200).optional(),

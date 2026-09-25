@@ -45,3 +45,27 @@ test("expense money must be positive integer cents", () => {
   assert.equal(expense.safeParse({ ...input, amountCents: -1 }).success, false);
   assert.equal(expense.safeParse({ ...input, amountCents: 150 }).success, true);
 });
+
+test("comparison date ranges match elapsed days and use full past months", async () => {
+  const { comparisonRanges, comparisonValues } =
+    await import("../src/services/comparison.js");
+  assert.equal(
+    comparisonRanges("2024-03", "2024-03-31")?.currentTo,
+    "2024-03-29",
+  );
+  assert.equal(
+    comparisonRanges("2024-03", "2024-03-31")?.previousTo,
+    "2024-02-29",
+  );
+  assert.equal(
+    comparisonRanges("2026-09", "2026-09-20")?.previousTo,
+    "2026-08-20",
+  );
+  assert.equal(
+    comparisonRanges("2026-01", "2026-09-20")?.previousFrom,
+    "2025-12-01",
+  );
+  assert.equal(comparisonRanges("2026-10", "2026-09-20"), null);
+  assert.equal(comparisonValues(100, 0).percentageChange, null);
+  assert.equal(comparisonValues(100, 200).percentageChange, -50);
+});

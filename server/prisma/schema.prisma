@@ -71,12 +71,15 @@ model Budget {
   userId      String    @db.Uuid
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   month       String    @db.VarChar(7)
+  period      String    @default("MONTHLY") @db.VarChar(10)
+  periodStart DateTime  @db.Date
+  periodEnd   DateTime  @db.Date
   categoryId  String?   @db.Uuid
   category    Category? @relation(fields: [categoryId, userId], references: [id, userId], onDelete: Restrict)
   amountCents Int
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  @@unique([userId, month, categoryId])
+  @@unique([userId, period, periodStart, categoryId])
   @@index([userId, month])
 }

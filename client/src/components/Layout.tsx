@@ -64,12 +64,14 @@ export function Layout() {
           <div className="avatar">{user?.name.charAt(0).toUpperCase()}</div>
           <div className="account-name">
             <strong>{user?.name}</strong>
-            <small>Personal account</small>
+            <small>
+              {user?.isGuest ? "Guest · this browser only" : "Personal account"}
+            </small>
           </div>
           <button
             className="icon-button"
-            title="Log out"
-            aria-label="Log out"
+            title={user?.isGuest ? "Exit guest mode" : "Log out"}
+            aria-label={user?.isGuest ? "Exit guest mode" : "Log out"}
             onClick={() => {
               void logout().catch((e) => setError(e.message));
             }}
@@ -87,7 +89,26 @@ export function Layout() {
         <div className="sidebar-backdrop" onClick={() => setOpen(false)} />
       )}
       <main className="main-content">
-        <Outlet />
+        {user?.isGuest && (
+          <div className="guest-banner">
+            <div>
+              <strong>You’re trying Daybook as a guest.</strong>
+              <p>
+                Data stays in this browser and won’t be added to your account.
+                Sign in to access your saved account data.
+              </p>
+            </div>
+            <button
+              className="button secondary"
+              onClick={() => {
+                void logout().catch((e) => setError(e.message));
+              }}
+            >
+              Exit guest mode and sign in
+            </button>
+          </div>
+        )}
+        <Outlet key={user?.id} />
         <footer className="page-footer">
           A little more clarity. Every day.
           <span>DAYBOOK · PERSONAL FINANCE</span>

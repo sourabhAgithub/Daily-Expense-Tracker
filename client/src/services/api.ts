@@ -1,3 +1,4 @@
+import { guestRequest, isGuestMode } from "./guest";
 import type {
   Budget,
   Category,
@@ -12,6 +13,7 @@ export async function request<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
+  if (isGuestMode()) return (await guestRequest(path, options)) as T;
   const response = await fetch(`/api${path}`, {
     ...options,
     credentials: "include",
@@ -60,10 +62,10 @@ export const api = {
   deleteExpense: (id: string) =>
     request<void>(`/expenses/${id}`, { method: "DELETE" }),
   budgets: (month: string) => request<Budget[]>(`/budgets?month=${month}`),
-  saveBudget: (month: string, categoryId: string | null, amountCents: number) =>
+  saveBudget: (month: string, amountCents: number, id?: string) =>
     request<Budget>("/budgets", {
       method: "PUT",
-      body: JSON.stringify({ month, categoryId, amountCents }),
+      body: JSON.stringify({ month, amountCents, id }),
     }),
   deleteBudget: (id: string) =>
     request<void>(`/budgets/${id}`, { method: "DELETE" }),

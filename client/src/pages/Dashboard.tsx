@@ -1,3 +1,4 @@
+import { AnalyticsSummary } from "../components/AnalyticsSummary";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -23,10 +24,12 @@ import {
 import { TrendChart, CategoryChart, BudgetChart } from "../components/Charts";
 import { ExpenseForm } from "../components/ExpenseForm";
 import { ExpenseTable } from "../components/ExpenseTable";
+import { BudgetForm } from "../components/BudgetForm";
 export function DashboardPage({ analytics = false }: { analytics?: boolean }) {
   const { user } = useAuth();
   const [month, setMonth] = useState(currentMonth());
   const [adding, setAdding] = useState(false);
+  const [editingBudget, setEditingBudget] = useState(false);
   const [success, setSuccess] = useState("");
   const state = useLoad(() => api.dashboard(month), month);
   const categories = useLoad(api.categories);
@@ -84,50 +87,70 @@ export function DashboardPage({ analytics = false }: { analytics?: boolean }) {
               {monthLabel(month)}
               <span>ALL AMOUNTS IN INR</span>
             </div>
-            <div className="summary-grid">
-              <Summary
-                label="Spent today"
-                value={money(data.todayCents)}
-                note="Across all categories"
-                icon={<ArrowDownLeft size={20} />}
+            {analytics ? (
+              <AnalyticsSummary
+                data={data}
+                month={month}
+                onBudget={() => setEditingBudget(true)}
               />
-              <Summary
-                label="This month"
-                value={money(data.monthCents)}
-                note={monthLabel(month)}
-                icon={<CalendarDays size={20} />}
-              />
-              <Summary
-                label="Monthly budget"
-                value={
-                  data.budgetCents === null
-                    ? "Not set"
-                    : money(data.budgetCents)
-                }
-                note={
-                  data.budgetCents === null
-                    ? "Give your spending a direction"
-                    : "Your plan for the month"
-                }
-                icon={<Wallet size={20} />}
-              />
-              <Summary
-                label="Remaining budget"
-                value={
-                  data.remainingCents === null
-                    ? "—"
-                    : money(data.remainingCents)
-                }
-                note={
-                  data.percentageUsed === null
-                    ? "Set a budget to get started"
-                    : `${data.percentageUsed.toFixed(1)}% of budget used`
-                }
-                icon={<TrendingUp size={20} />}
-                accent
-                progress={data.percentageUsed}
-              />
-            </div>
+            ) : (
+              <div className="summary-grid">
+                <Summary
+                  label="Spent today"
+                  value={money(data.todayCents)}
+                  note="Across all categories"
+                  icon={<ArrowDownLeft size={20} />}
+                />
+                <Summary
+                  label="This month"
+                  value={money(data.monthCents)}
+                  note={monthLabel(month)}
+                  icon={<CalendarDays size={20} />}
+                />
+                <Summary
+                  label="Monthly budget"
+                  value={
+                    data.budgetCents === null
+                      ? "Not set"
+                      : money(data.budgetCents)
+                  }
+                  note={
+                    data.budgetCents === null
+                      ? "Add your monthly budget to track spending and what remains"
+                      : "One monthly limit across all categories"
+                  }
+                  icon={<Wallet size={20} />}
+                  action={
+                    !analytics && (
+                      <button
+                        className="button secondary"
+                        onClick={() => setEditingBudget(true)}
+                      >
+                        {data.budgetCents === null
+                          ? "Add your monthly budget"
+                          : "Edit monthly budget"}
+                      </button>
+                    )
+                  }
+                />
+                <Summary
+                  label="Remaining budget"
+                  value={
+                    data.remainingCents === null
+                      ? "—"
+                      : money(data.remainingCents)
+                  }
+                  note={
+                    data.percentageUsed === null
+                      ? "Set a budget to get started"
+                      : `${data.percentageUsed.toFixed(1)}% of budget used`
+                  }
+                  icon={<TrendingUp size={20} />}
+                  accent
+                  progress={data.percentageUsed}
+                />
+              </div>
+            )}
             <div className="dashboard-charts">
               <section className="panel">
                 <div className="panel-heading">
@@ -145,10 +168,17 @@ export function DashboardPage({ analytics = false }: { analytics?: boolean }) {
                 <div className="panel-heading">
                   <div>
                     <h2>Where it goes</h2>
-                    <p>Spending by category</p>
+                    <p>
+                      {analytics
+                        ? "Select a category to view its expenses"
+                        : "Spending by category"}
+                    </p>
                   </div>
                 </div>
-                <CategoryChart data={data} />
+                <CategoryChart
+                  data={data}
+                  month={analytics ? month : undefined}
+                />
               </section>
             </div>
             {
@@ -207,6 +237,23 @@ export function DashboardPage({ analytics = false }: { analytics?: boolean }) {
           </>
         )
       )}
+      {editingBudget && data && (
+        <BudgetForm
+          month={month}
+          budget={
+            data.monthlyBudget ||
+            (data.budgetCents === null
+              ? undefined
+              : { amountCents: data.budgetCents })
+          }
+          onClose={() => setEditingBudget(false)}
+          onSaved={() => {
+            setEditingBudget(false);
+            setSuccess("Budget saved. Your overview is up to date.");
+            state.reload();
+          }}
+        />
+      )}
       {adding && categories.data && (
         <ExpenseForm
           categories={categories.data}
@@ -228,6 +275,7 @@ function Summary({
   icon,
   accent = false,
   progress,
+  action,
 }: {
   label: string;
   value: string;
@@ -235,6 +283,7 @@ function Summary({
   icon: React.ReactNode;
   accent?: boolean;
   progress?: number | null;
+  action?: React.ReactNode;
 }) {
   return (
     <section className={`summary-card ${accent ? "accent" : ""}`}>
@@ -247,6 +296,7 @@ function Summary({
         <Progress value={progress} />
       )}
       <p>{note}</p>
+      {action && <div className="summary-action">{action}</div>}
     </section>
   );
 }

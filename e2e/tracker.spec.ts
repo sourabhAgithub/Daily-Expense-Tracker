@@ -68,11 +68,12 @@ test("register, persist session, manage expenses and budgets, inspect analytics,
     ).toBeVisible();
     await page.getByRole("link", { name: "Budgets", exact: true }).click();
     await page
-      .getByRole("button", { name: "Set a budget", exact: true })
+      .getByRole("button", { name: "Add your monthly budget", exact: true })
+      .first()
       .click();
-    await page.getByLabel("Monthly limit (₹)").fill("100");
+    await page.getByLabel("Monthly budget (₹)").fill("100");
     await page
-      .getByRole("button", { name: "Save budget", exact: true })
+      .getByRole("button", { name: "Save monthly budget", exact: true })
       .click();
     await expect(page.getByText("200.1% used")).toBeVisible();
     await expect(page.getByText("₹100.10 over budget")).toBeVisible();

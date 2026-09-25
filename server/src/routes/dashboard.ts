@@ -1,3 +1,4 @@
+import { comparisonRanges, comparisonValues } from "../services/comparison.js";
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../config/db.js";
@@ -16,6 +17,7 @@ dashboard.get("/", async (req, res) => {
     .parse(req.query);
   const userId = req.userId;
   const range = monthRange(month);
+  const comparisonRange = comparisonRanges(month, today);
   const yearStart = new Date(range.gte);
   yearStart.setUTCMonth(yearStart.getUTCMonth() - 11);
   const [
@@ -27,6 +29,7 @@ dashboard.get("/", async (req, res) => {
     monthly,
     recent,
     budgets,
+    comparisonSums,
   ] = await Promise.all([
     db.expense.aggregate({
       where: { userId, expenseDate: new Date(today) },
@@ -58,8 +61,34 @@ dashboard.get("/", async (req, res) => {
       take: 5,
     }),
     budgetsFor(userId, month),
+    comparisonRange
+      ? Promise.all([
+          db.expense.aggregate({
+            where: {
+              userId,
+              expenseDate: {
+                gte: new Date(comparisonRange.currentFrom),
+                lte: new Date(comparisonRange.currentTo),
+              },
+            },
+            _sum: { amountCents: true },
+          }),
+          db.expense.aggregate({
+            where: {
+              userId,
+              expenseDate: {
+                gte: new Date(comparisonRange.previousFrom),
+                lte: new Date(comparisonRange.previousTo),
+              },
+            },
+            _sum: { amountCents: true },
+          }),
+        ])
+      : null,
   ]);
-  const overall = budgets.find((b) => b.categoryId === null);
+  const overall = budgets.find(
+    (b) => b.categoryId === null && b.period === "MONTHLY",
+  );
   const dailySpending = [];
   for (
     const d = new Date(range.gte);
@@ -88,9 +117,20 @@ dashboard.get("/", async (req, res) => {
   }
   res.json({
     data: {
+      monthComparison:
+        comparisonRange && comparisonSums
+          ? {
+              ...comparisonRange,
+              ...comparisonValues(
+                comparisonSums[0]._sum.amountCents || 0,
+                comparisonSums[1]._sum.amountCents || 0,
+              ),
+            }
+          : null,
       todayCents: todaySum._sum.amountCents || 0,
       monthCents: monthSum._sum.amountCents || 0,
       budgetCents: overall?.amountCents ?? null,
+      monthlyBudget: overall ?? null,
       remainingCents: overall?.remainingCents ?? null,
       percentageUsed: overall?.percentageUsed ?? null,
       recentExpenses: recent.map(publicExpense),
@@ -108,7 +148,7 @@ dashboard.get("/", async (req, res) => {
       dailySpending,
       monthlySpending,
       budgetComparison: budgets.map((b) => ({
-        name: b.category?.name || "Overall",
+        name: b.category?.name || `${b.period} (${b.periodStart})`,
         budgetCents: b.amountCents,
         spentCents: b.spentCents,
       })),

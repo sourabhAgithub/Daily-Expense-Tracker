@@ -147,21 +147,28 @@ test(
         .put("/api/budgets")
         .set("Origin", origin)
         .send({ month: "2026-09", amountCents: 10000, categoryId })
-        .expect(404);
+        .expect(400);
       await a
         .put("/api/budgets")
         .set("Origin", origin)
         .send({ month: "2026-09", amountCents: 20000, categoryId })
-        .expect(200);
+        .expect(400);
       const dashboard = await a
         .get("/api/dashboard?month=2026-09&today=2026-09-21")
         .expect(200);
       assert.equal(dashboard.body.data.todayCents, 15000);
+      assert.equal(dashboard.body.data.monthComparison.currentCents, 15000);
+      assert.equal(dashboard.body.data.monthComparison.previousCents, 0);
+      assert.equal(dashboard.body.data.monthComparison.percentageChange, null);
+      assert.equal(
+        dashboard.body.data.monthComparison.previousTo,
+        "2026-08-21",
+      );
       assert.equal(dashboard.body.data.percentageUsed, 150);
       assert.equal(dashboard.body.data.dailySpending.length, 30);
       assert.equal(dashboard.body.data.monthlySpending.length, 12);
       assert.equal(dashboard.body.data.categorySpending[0].amountCents, 15000);
-      assert.equal(dashboard.body.data.budgetComparison.length, 2);
+      assert.equal(dashboard.body.data.budgetComparison.length, 1);
       const other = await b
         .get("/api/dashboard?month=2026-09&today=2026-09-21")
         .expect(200);
@@ -182,6 +189,28 @@ test(
         .get("/api/auth/me")
         .set("Cookie", sessionCookie)
         .expect(401);
+      const failures = [];
+      for (const credentials of [
+        { email, password: "wrong-password" },
+        { email: `missing-${suffix}@test.example`, password: "wrong-password" },
+        { email, password: "short" },
+        { email: "invalid", password: "wrong-password" },
+      ]) {
+        const failure = await request(app)
+          .post("/api/auth/login")
+          .set("Origin", origin)
+          .send(credentials)
+          .expect(401);
+        failures.push(failure.body);
+        assert.equal(failure.headers["set-cookie"], undefined);
+      }
+      for (const failure of failures)
+        assert.deepEqual(failure, {
+          error: {
+            message:
+              "Unable to sign in. Check your email and password, or try again later.",
+          },
+        });
       await a
         .post("/api/auth/login")
         .set("Origin", origin)
@@ -312,7 +341,7 @@ test(
         (await agent.get("/api/expenses?page=10").expect(200)).body.data.items,
         [],
       );
-      for (const categoryId of [null, first, second]) {
+      for (const categoryId of [null]) {
         await agent
           .put("/api/budgets")
           .set("Origin", origin)
@@ -358,7 +387,7 @@ test(
       ).body.data;
       assert.deepEqual(
         budgets.map((b: { spentCents: number }) => b.spentCents),
-        [606, 303, 303],
+        [606],
       );
       await agent
         .post("/api/expenses")
