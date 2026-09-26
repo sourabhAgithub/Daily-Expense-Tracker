@@ -1,4 +1,6 @@
-import { Pencil, Trash2, ArrowUpRight } from "lucide-react";
+import { CategoryIcon, defaultCategoryIcons } from "./CategoryIcon";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Pencil, Trash2 } from "lucide-react";
 import type { Expense } from "../types";
 import { dateLabel, money } from "../utils/format";
 export function ExpenseTable({
@@ -10,8 +12,32 @@ export function ExpenseTable({
   onEdit?: (expense: Expense) => void;
   onDelete?: (expense: Expense) => void;
 }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [atEnd, setAtEnd] = useState(false);
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const update = () =>
+      setAtEnd(
+        scroller.scrollWidth - scroller.clientWidth - scroller.scrollLeft <= 2,
+      );
+    update();
+    scroller.addEventListener("scroll", update, { passive: true });
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(scroller);
+    if (scroller.firstElementChild)
+      observer?.observe(scroller.firstElementChild);
+    return () => {
+      scroller.removeEventListener("scroll", update);
+      observer?.disconnect();
+    };
+  }, [items, onEdit, onDelete]);
   return (
-    <div className="table-scroll">
+    <div
+      ref={scrollRef}
+      className={`table-scroll ${atEnd ? "actions-expanded" : "actions-compact"}`}
+    >
       <table>
         <thead>
           <tr>
@@ -21,7 +47,9 @@ export function ExpenseTable({
             <th>Payment</th>
             <th className="number">Amount</th>
             {(onEdit || onDelete) && (
-              <th className="expense-actions">Actions</th>
+              <th className="expense-actions">
+                <span className="expense-actions-heading">Actions</span>
+              </th>
             )}
           </tr>
         </thead>
@@ -32,12 +60,21 @@ export function ExpenseTable({
                 <div className="transaction">
                   <span
                     className="transaction-icon"
+                    aria-hidden="true"
                     style={{
                       color: e.category.color,
                       background: `${e.category.color}15`,
                     }}
                   >
-                    <ArrowUpRight size={18} />
+                    <CategoryIcon
+                      icon={
+                        e.category.icon ||
+                        (e.category.isDefault
+                          ? defaultCategoryIcons[e.category.name]
+                          : "tags")
+                      }
+                      size={18}
+                    />
                   </span>
                   <div>
                     <strong>{e.description}</strong>
@@ -67,10 +104,11 @@ export function ExpenseTable({
                         type="button"
                         className="button secondary"
                         aria-label={`Edit ${e.description}`}
+                        title={`Edit ${e.description}`}
                         onClick={() => onEdit(e)}
                       >
-                        <Pencil size={16} />
-                        Edit
+                        <Pencil size={16} aria-hidden="true" />
+                        <span className="expense-action-label">Edit</span>
                       </button>
                     )}
                     {onDelete && (
@@ -78,10 +116,11 @@ export function ExpenseTable({
                         type="button"
                         className="button secondary danger-icon"
                         aria-label={`Delete ${e.description}`}
+                        title={`Delete ${e.description}`}
                         onClick={() => onDelete(e)}
                       >
-                        <Trash2 size={16} />
-                        Delete
+                        <Trash2 size={16} aria-hidden="true" />
+                        <span className="expense-action-label">Delete</span>
                       </button>
                     )}
                   </div>

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "../config/db.js";
 import { authenticate } from "../middleware/auth.js";
@@ -32,6 +32,59 @@ resources.post("/categories", async (req, res) => {
       }),
     ),
   });
+});
+resources.put("/categories/:id", async (req, res) => {
+  const id = schema.id.parse(req.params.id);
+  const input = schema.category.parse(req.body);
+  const updated = await db.$transaction(async (tx) => {
+    const category = await tx.category.findFirst({
+      where: { id, userId: req.userId },
+    });
+    if (!category) throw new HttpError(404, "Category not found");
+    if (category.isDefault)
+      throw new HttpError(
+        403,
+        "Default categories cannot be edited or deleted.",
+      );
+    const result = await tx.category.updateMany({
+      where: { id, userId: req.userId, isDefault: false },
+      data: input,
+    });
+    if (!result.count) throw new HttpError(404, "Category not found");
+    return tx.category.findUniqueOrThrow({ where: { id } });
+  });
+  res.json({ data: publicCategory(updated) });
+});
+resources.delete("/categories/:id", async (req, res) => {
+  const id = schema.id.parse(req.params.id);
+  const category = await db.category.findFirst({
+    where: { id, userId: req.userId },
+  });
+  if (!category) throw new HttpError(404, "Category not found");
+  if (category.isDefault)
+    throw new HttpError(403, "Default categories cannot be edited or deleted.");
+  const inUse =
+    "This category is used by expenses or budgets. Reassign those expenses and remove any linked category budgets before deleting it.";
+  try {
+    const result = await db.category.deleteMany({
+      where: {
+        id,
+        userId: req.userId,
+        isDefault: false,
+        expenses: { none: {} },
+        budgets: { none: {} },
+      },
+    });
+    if (!result.count) throw new HttpError(409, inUse);
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2003"
+    )
+      throw new HttpError(409, inUse);
+    throw error;
+  }
+  res.json({ data: null });
 });
 resources.get("/expenses", async (req, res) => {
   const q = schema.expenseQuery.parse(req.query);

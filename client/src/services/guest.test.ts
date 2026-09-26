@@ -138,3 +138,39 @@ it("fails closed for unknown routes, corrupt storage and failed writes", async (
   await expect(api.categories()).rejects.toThrow("Unable to read guest data");
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it("protects default categories and updates linked guest expenses before safe deletion", async () => {
+  beginGuest();
+  const defaults = await api.categories();
+  await expect(api.deleteCategory(defaults[0].id)).rejects.toThrow(
+    "Default categories",
+  );
+  await expect(
+    api.updateCategory(defaults[0].id, "Changed", "#123456", "pets"),
+  ).rejects.toThrow("Default categories");
+  const category = await api.createCategory("Pet care", "#27866e", "pets");
+  const expense = await api.saveExpense({
+    categoryId: category.id,
+    amountCents: 100,
+    description: "Pet food",
+    expenseDate: "2026-09-27",
+    paymentMethod: "CASH",
+  });
+  await api.updateCategory(category.id, "Pet supplies", "#123456", "shopping");
+  const history = await api.expenses(new URLSearchParams());
+  expect(history.items[0].category).toMatchObject({
+    name: "Pet supplies",
+    color: "#123456",
+    icon: "shopping",
+    isDefault: false,
+  });
+  await expect(api.deleteCategory(category.id)).rejects.toThrow(
+    "used by expenses",
+  );
+  await api.deleteExpense(expense.id);
+  await api.deleteCategory(category.id);
+  expect((await api.categories()).some((c) => c.id === category.id)).toBe(
+    false,
+  );
+  expect(fetch).not.toHaveBeenCalled();
+});

@@ -70,11 +70,18 @@ export const api = {
     }),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
   categories: () => request<Category[]>("/categories"),
-  createCategory: (name: string, color: string) =>
+  createCategory: (name: string, color: string, icon = "tags") =>
     request<Category>("/categories", {
       method: "POST",
-      body: JSON.stringify({ name, color }),
+      body: JSON.stringify({ name, color, icon }),
     }),
+  updateCategory: (id: string, name: string, color: string, icon: string) =>
+    request<Category>(`/categories/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ name, color, icon }),
+    }),
+  deleteCategory: (id: string) =>
+    request<void>(`/categories/${id}`, { method: "DELETE" }),
   expenses: (query: URLSearchParams) =>
     request<ExpensePage>(`/expenses?${query}`),
   saveExpense: (input: ExpenseInput, id?: string) =>

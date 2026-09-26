@@ -1,6 +1,9 @@
+import type { Category } from "../types";
+import { CategoryAppearance } from "../components/CategoryAppearance";
+import { CategoryIcon, defaultCategoryIcons } from "../components/CategoryIcon";
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Plus, Tags } from "lucide-react";
+import { Plus, Pencil, Trash2 } from "lucide-react";
 import { api } from "../services/api";
 import { useLoad } from "../hooks/useLoad";
 import {
@@ -12,7 +15,8 @@ import {
 } from "../components/ui";
 export function Categories() {
   const state = useLoad(api.categories);
-  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Category | "new" | null>(null);
+  const [deleting, setDeleting] = useState<Category | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -22,15 +26,38 @@ export function Categories() {
     setError("");
     setBusy(true);
     try {
-      await api.createCategory(
+      const values = [
         String(data.get("name")).trim(),
         String(data.get("color")),
+        String(data.get("icon")),
+      ] as const;
+      if (editing && editing !== "new")
+        await api.updateCategory(editing.id, ...values);
+      else await api.createCategory(...values);
+      setEditing(null);
+      setSuccess(
+        editing === "new"
+          ? "Your new category is ready to use."
+          : "Category updated. Linked expenses now use its new details.",
       );
-      setAdding(false);
-      setSuccess("Your new category is ready to use.");
       state.reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to create category");
+      setError(e instanceof Error ? e.message : "Unable to save category");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove() {
+    if (!deleting) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api.deleteCategory(deleting.id);
+      setDeleting(null);
+      setSuccess("Category deleted.");
+      state.reload();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to delete category");
     } finally {
       setBusy(false);
     }
@@ -40,13 +67,13 @@ export function Categories() {
       <PageHeader
         eyebrow="ORGANIZE YOUR EVERYDAY"
         title="A place for everything"
-        description="Find the patterns in your spending with categories that fit your life."
+        description="Default categories come with Daybook and stay unchanged. Personalize your custom categories anytime."
         action={
           <button
             className="button primary"
             onClick={() => {
               setError("");
-              setAdding(true);
+              setEditing("new");
             }}
           >
             <Plus size={18} />
@@ -66,21 +93,52 @@ export function Categories() {
                 className="category-large-icon"
                 style={{ color: c.color, background: `${c.color}15` }}
               >
-                <Tags size={24} />
+                <CategoryIcon
+                  icon={
+                    c.icon ||
+                    (c.isDefault ? defaultCategoryIcons[c.name] : "tags")
+                  }
+                />
               </span>
-              <h2>{c.name}</h2>
+              <h2 title={c.name}>{c.name}</h2>
               <span className={`badge ${c.isDefault ? "" : "custom"}`}>
-                {c.isDefault ? "Everyday essential" : "Created by you"}
+                {c.isDefault ? "Default" : "Custom"}
               </span>
+              {!c.isDefault && (
+                <div className="category-card-actions">
+                  <button
+                    className="button secondary"
+                    aria-label={`Edit ${c.name} category`}
+                    onClick={() => {
+                      setError("");
+                      setEditing(c);
+                    }}
+                  >
+                    <Pencil size={15} aria-hidden="true" />
+                    Edit
+                  </button>
+                  <button
+                    className="button secondary danger-icon"
+                    aria-label={`Delete ${c.name} category`}
+                    onClick={() => {
+                      setError("");
+                      setDeleting(c);
+                    }}
+                  >
+                    <Trash2 size={15} aria-hidden="true" />
+                    Delete
+                  </button>
+                </div>
+              )}
             </section>
           ))}
         </div>
       )}
-      {adding && (
+      {editing && (
         <Modal
           busy={busy}
-          title="Create a category"
-          onClose={() => setAdding(false)}
+          title={editing === "new" ? "Create a category" : "Edit category"}
+          onClose={() => setEditing(null)}
         >
           <p className="muted">
             Make your spending feel a little more like you.
@@ -91,6 +149,8 @@ export function Categories() {
               Category name
               <input
                 autoFocus
+                defaultValue={editing === "new" ? "" : editing.name}
+                disabled={busy}
                 name="name"
                 required
                 minLength={1}
@@ -98,29 +158,58 @@ export function Categories() {
                 placeholder="e.g. Hobbies or Pet care"
               />
             </label>
-            <label>
-              Category color
-              <input
-                className="color-input"
-                name="color"
-                type="color"
-                defaultValue="#27866e"
-              />
-            </label>
+            <CategoryAppearance
+              disabled={busy}
+              initialColor={editing === "new" ? undefined : editing.color}
+              initialIcon={editing === "new" ? undefined : editing.icon}
+            />
             <div className="form-actions">
               <button
                 type="button"
                 className="button secondary"
                 disabled={busy}
-                onClick={() => setAdding(false)}
+                onClick={() => setEditing(null)}
               >
                 Cancel
               </button>
               <button className="button primary" disabled={busy}>
-                {busy ? "Creating…" : "Create category"}
+                {busy
+                  ? "Saving…"
+                  : editing === "new"
+                    ? "Create category"
+                    : "Save changes"}
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+      {deleting && (
+        <Modal
+          title="Delete category?"
+          busy={busy}
+          onClose={() => setDeleting(null)}
+        >
+          <p className="muted">
+            Delete “{deleting.name}”? Categories linked to expenses or budgets
+            cannot be deleted until those links are removed.
+          </p>
+          <ErrorMessage message={error} />
+          <div className="form-actions">
+            <button
+              className="button secondary"
+              disabled={busy}
+              onClick={() => setDeleting(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="button danger"
+              disabled={busy}
+              onClick={() => void remove()}
+            >
+              {busy ? "Deleting…" : "Delete category"}
+            </button>
+          </div>
         </Modal>
       )}
     </>

@@ -2,20 +2,21 @@ import { db } from "../config/db.js";
 import type { Expense, Category } from "@prisma/client";
 import { HttpError } from "../utils/errors.js";
 export const defaults = [
-  ["Food", "#f97316"],
-  ["Groceries", "#22c55e"],
-  ["Travel", "#3b82f6"],
-  ["Shopping", "#a855f7"],
-  ["Rent", "#6366f1"],
-  ["Bills", "#eab308"],
-  ["Entertainment", "#ec4899"],
-  ["Health", "#14b8a6"],
-  ["Other", "#64748b"],
+  ["Food", "#f97316", "utensils"],
+  ["Groceries", "#22c55e", "basket"],
+  ["Travel", "#3b82f6", "plane"],
+  ["Shopping", "#a855f7", "shopping"],
+  ["Rent", "#6366f1", "home"],
+  ["Bills", "#eab308", "receipt"],
+  ["Entertainment", "#ec4899", "film"],
+  ["Health", "#14b8a6", "health"],
+  ["Other", "#64748b", "tags"],
 ];
 export const publicCategory = (c: Category) => ({
   id: c.id,
   name: c.name,
   color: c.color,
+  icon: c.icon,
   isDefault: c.isDefault,
 });
 export const publicExpense = (e: Expense & { category: Category }) => ({

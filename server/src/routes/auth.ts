@@ -73,9 +73,10 @@ auth.post("/register", limiter, async (req, res) => {
       passwordHash,
       recoveryCode: { create: { codeHash: recoveryHash(recoveryCode) } },
       categories: {
-        create: defaults.map(([name, color]) => ({
+        create: defaults.map(([name, color, icon]) => ({
           name: name!,
           color: color!,
+          icon: icon!,
           isDefault: true,
         })),
       },

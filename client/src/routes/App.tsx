@@ -1,3 +1,4 @@
+import { ThemeToggle } from "../components/ThemeToggle";
 import { Security } from "../pages/Security";
 import { RecoveryCodeNotice } from "../components/RecoveryCodeNotice";
 import { PasswordReset } from "../pages/PasswordReset";
@@ -30,6 +31,7 @@ export function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <ThemeToggle />
         <RecoveryCodeNotice />
         <Routes>
           <Route path="/login" element={<Auth />} />

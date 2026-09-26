@@ -27,6 +27,26 @@ export const register = z.object({
 });
 export const login = register.pick({ email: true, password: true });
 export const category = z.object({
+  icon: z
+    .enum([
+      "tags",
+      "utensils",
+      "basket",
+      "car",
+      "shopping",
+      "home",
+      "receipt",
+      "film",
+      "health",
+      "pets",
+      "book",
+      "fitness",
+      "coffee",
+      "plane",
+      "gift",
+      "work",
+    ])
+    .default("tags"),
   name: z.string().trim().min(1).max(60),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
 });

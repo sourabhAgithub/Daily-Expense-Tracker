@@ -17,7 +17,7 @@ import {
 import type { Dashboard } from "../types";
 import { money } from "../utils/format";
 import { Empty } from "./ui";
-const axis = { fontSize: 11, fill: "#7d8985" };
+const axis = { fontSize: 11, fill: "var(--muted)" };
 export function TrendChart({
   data,
   monthly = false,
@@ -48,14 +48,22 @@ export function TrendChart({
               x2="0"
               y2="1"
             >
-              <stop offset="0%" stopColor="#27866e" stopOpacity={0.22} />
-              <stop offset="95%" stopColor="#27866e" stopOpacity={0} />
+              <stop
+                offset="0%"
+                stopColor="var(--chart-accent)"
+                stopOpacity={0.22}
+              />
+              <stop
+                offset="95%"
+                stopColor="var(--chart-accent)"
+                stopOpacity={0}
+              />
             </linearGradient>
           </defs>
           <CartesianGrid
             strokeDasharray="3 5"
             vertical={false}
-            stroke="#e8edeb"
+            stroke="var(--line)"
           />
           <XAxis
             dataKey={monthly ? "month" : "date"}
@@ -74,11 +82,21 @@ export function TrendChart({
             width={60}
             tickFormatter={(v) => `₹${Number(v) / 100}`}
           />
-          <Tooltip formatter={(v) => [money(Number(v)), "Spending"]} />
+          <Tooltip
+            contentStyle={{
+              background: "var(--surface)",
+              borderColor: "var(--border)",
+              color: "var(--text)",
+            }}
+            labelStyle={{ color: "var(--text)" }}
+            itemStyle={{ color: "var(--text)" }}
+            cursor={{ stroke: "var(--muted)", fill: "var(--soft)" }}
+            formatter={(v) => [money(Number(v)), "Spending"]}
+          />
           <Area
             type="monotone"
             dataKey="amountCents"
-            stroke="#27866e"
+            stroke="var(--chart-accent)"
             strokeWidth={2.5}
             fill={`url(#${monthly ? "monthlyFill" : "dailyFill"})`}
           />
@@ -119,7 +137,17 @@ export function CategoryChart({
                 <Cell key={c.categoryId} fill={c.color} />
               ))}
             </Pie>
-            <Tooltip formatter={(v) => money(Number(v))} />
+            <Tooltip
+              contentStyle={{
+                background: "var(--surface)",
+                borderColor: "var(--border)",
+                color: "var(--text)",
+              }}
+              labelStyle={{ color: "var(--text)" }}
+              itemStyle={{ color: "var(--text)" }}
+              cursor={{ stroke: "var(--muted)", fill: "var(--soft)" }}
+              formatter={(v) => money(Number(v))}
+            />
           </PieChart>
         </ResponsiveContainer>
       </div>
@@ -169,7 +197,11 @@ export function BudgetChart({ data }: { data: Dashboard }) {
           data={data.budgetComparison}
           margin={{ left: 0, right: 10, top: 15, bottom: 0 }}
         >
-          <CartesianGrid strokeDasharray="3 5" vertical={false} />
+          <CartesianGrid
+            strokeDasharray="3 5"
+            vertical={false}
+            stroke="var(--line)"
+          />
           <XAxis dataKey="name" tick={axis} axisLine={false} tickLine={false} />
           <YAxis
             tick={axis}
@@ -178,18 +210,28 @@ export function BudgetChart({ data }: { data: Dashboard }) {
             axisLine={false}
             tickLine={false}
           />
-          <Tooltip formatter={(v) => money(Number(v))} />
+          <Tooltip
+            contentStyle={{
+              background: "var(--surface)",
+              borderColor: "var(--border)",
+              color: "var(--text)",
+            }}
+            labelStyle={{ color: "var(--text)" }}
+            itemStyle={{ color: "var(--text)" }}
+            cursor={{ stroke: "var(--muted)", fill: "var(--soft)" }}
+            formatter={(v) => money(Number(v))}
+          />
           <Legend />
           <Bar
             dataKey="budgetCents"
             name="Budget"
-            fill="#c9ded6"
+            fill="var(--chart-budget)"
             radius={[4, 4, 0, 0]}
           />
           <Bar
             dataKey="spentCents"
             name="Actual"
-            fill="#27866e"
+            fill="var(--chart-accent)"
             radius={[4, 4, 0, 0]}
           />
         </BarChart>

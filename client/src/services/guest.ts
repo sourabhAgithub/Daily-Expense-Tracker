@@ -1,3 +1,7 @@
+import {
+  categoryIcons,
+  defaultCategoryIcons,
+} from "../components/CategoryIcon";
 import { comparisonRanges, comparisonValues } from "../utils/comparison";
 import type {
   Budget,
@@ -40,6 +44,7 @@ function emptyStore(): Store {
       id: `guest-category-${i}`,
       name,
       color: "#27866e",
+      icon: defaultCategoryIcons[name] || "tags",
       isDefault: true,
     })),
     expenses: [],
@@ -229,16 +234,67 @@ export async function guestRequest(
         data.categories.some((c) => c.name.toLowerCase() === name.toLowerCase())
       )
         throw new Error("This category already exists.");
+      const icon = body.icon ?? "tags";
+      if (!categoryIcons.some((item) => item.id === icon))
+        throw new Error("Choose an available category icon.");
       const category = {
         id: crypto.randomUUID(),
         name,
         color: body.color,
+        icon,
         isDefault: false,
       };
       data.categories.push(category);
       write(data);
       return category;
     }
+  }
+  const categoryId = route.match(/^\/categories\/([^/]+)$/)?.[1];
+  if (categoryId && ["PUT", "DELETE"].includes(method)) {
+    const existing = data.categories.find((c) => c.id === categoryId);
+    if (!existing) throw new Error("Category not found");
+    if (existing.isDefault)
+      throw new Error("Default categories cannot be edited or deleted.");
+    if (method === "DELETE") {
+      if (
+        data.expenses.some((e) => e.categoryId === categoryId) ||
+        data.budgets.some((b) => b.categoryId === categoryId)
+      )
+        throw new Error(
+          "This category is used by expenses or budgets. Reassign those expenses and remove any linked category budgets before deleting it.",
+        );
+      data.categories = data.categories.filter((c) => c.id !== categoryId);
+      write(data);
+      return null;
+    }
+    const name = String(body.name || "").trim();
+    const icon = body.icon ?? "tags";
+    if (
+      !name ||
+      name.length > 60 ||
+      !/^#[\da-fA-F]{6}$/.test(body.color) ||
+      !categoryIcons.some((item) => item.id === icon)
+    )
+      throw new Error("Enter a category name, valid color and available icon.");
+    if (
+      data.categories.some(
+        (c) =>
+          c.id !== categoryId && c.name.toLowerCase() === name.toLowerCase(),
+      )
+    )
+      throw new Error("This category already exists.");
+    const updated = { ...existing, name, color: body.color, icon };
+    data.categories = data.categories.map((c) =>
+      c.id === categoryId ? updated : c,
+    );
+    data.expenses = data.expenses.map((e) =>
+      e.categoryId === categoryId ? { ...e, category: updated } : e,
+    );
+    data.budgets = data.budgets.map((b) =>
+      b.categoryId === categoryId ? { ...b, category: updated } : b,
+    );
+    write(data);
+    return updated;
   }
   const expenseId = route.match(/^\/expenses\/([^/]+)$/)?.[1];
   if (route === "/expenses" || expenseId) {

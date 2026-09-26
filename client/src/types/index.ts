@@ -5,6 +5,7 @@ export interface User {
   email: string;
 }
 export interface Category {
+  icon?: string;
   id: string;
   name: string;
   color: string;

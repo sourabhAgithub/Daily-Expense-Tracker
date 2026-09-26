@@ -34,6 +34,7 @@ model Session {
 }
 
 model Category {
+  icon      String    @default("tags") @db.VarChar(20)
   id        String    @id @default(uuid()) @db.Uuid
   userId    String    @db.Uuid
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)

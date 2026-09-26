@@ -228,3 +228,13 @@ No email provider, API key or custom domain is needed. This feature introduces n
 | POST   | `/api/auth/reset-password`  | Public recovery with email, code and new password |
 
 Run `npm run test -w server` for database-backed verification (including code persistence, explicit replacement, legacy enrollment, isolation and session revocation), `npm run test -w client` for form checks, and `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e` for browser workflows.
+
+### Appearance
+
+Use the theme button at the top of any page to cycle through Light mode, Custom mode, and Dark mode. The button displays the active mode: Light uses light surfaces, Custom uses forest green, and Dark uses neutral black. Clicking cycles to the next mode. Light mode is the default. The preference is saved in this browser (including guest mode), applies to charts and dialogs, and does not change account data.
+
+### Category icons
+
+Category creation includes a compact color input and a predefined icon picker on the same row. Sixteen icons are available; selections appear on category cards and expense rows. Signed-in selections persist in PostgreSQL; guest selections stay in localStorage. Existing categories default to General, while existing default categories receive matching icons. Apply `npm run prisma:migrate` before starting the updated server; migration `20260927010000_category_icons` adds the validated icon identifier. Category POST requests may include `icon`; omitting it uses `tags`.
+
+Custom categories are labelled **Custom** and support `PUT /api/categories/:id` (name, color, icon) and `DELETE /api/categories/:id`. Default categories are labelled **Default** and are immutable through these APIs. Only the owner can change a category. Deletion returns 409 while expenses or budgets reference the category, so no history is silently deleted. Guest mode enforces the same restrictions and updates cached category details on linked expenses when renamed.
