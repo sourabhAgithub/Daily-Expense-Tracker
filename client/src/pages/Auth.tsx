@@ -6,7 +6,7 @@ import { api } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import { ErrorMessage, Loading } from "../components/ui";
 export function Auth({ register = false }: { register?: boolean }) {
-  const { user, setUser, startGuest, loading } = useAuth();
+  const { user, setUser, startGuest, loading, setRecoveryCode } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -28,6 +28,8 @@ export function Auth({ register = false }: { register?: boolean }) {
             String(data.get("email")).trim(),
             String(data.get("password")),
           );
+      if ("recoveryCode" in result && typeof result.recoveryCode === "string")
+        setRecoveryCode(result.recoveryCode);
       setUser(result.user);
       navigate("/", { replace: true });
     } catch {
@@ -123,6 +125,14 @@ export function Auth({ register = false }: { register?: boolean }) {
                 }
               />
             </label>
+            {!register && (
+              <Link
+                className="text-link forgot-password-link"
+                to="/forgot-password"
+              >
+                Forgot password?
+              </Link>
+            )}
             {register && (
               <p className="field-help">
                 Use at least 8 characters for a strong password.

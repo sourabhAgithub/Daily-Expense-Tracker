@@ -1453,3 +1453,104 @@ textarea {
   outline: 2px solid #27866e;
   outline-offset: 3px;
 }
+
+/* Keep expense controls discoverable even when the history table scrolls. */
+th.expense-actions,
+td.expense-actions {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: white;
+  box-shadow: -1px 0 0 var(--line);
+  padding: 12px 16px;
+}
+th.expense-actions {
+  background: #fbfcfb;
+}
+.expense-action-buttons {
+  display: flex;
+  gap: 8px;
+}
+.expense-action-buttons .button {
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+@media (max-width: 600px) {
+  th.expense-actions,
+  td.expense-actions {
+    padding: 10px;
+  }
+  .expense-action-buttons {
+    flex-direction: column;
+  }
+}
+
+.forgot-password-link {
+  display: block;
+  margin: -4px 0 18px;
+  text-align: right;
+}
+.password-reset-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.password-reset-card {
+  width: 100%;
+  max-width: 480px;
+  padding: clamp(20px, 4vw, 36px);
+}
+.password-reset-card h1 {
+  font-size: 26px;
+  margin: 24px 0 12px;
+}
+.password-reset-card > p {
+  margin-bottom: 24px;
+}
+.password-reset-card form > .text-link {
+  display: block;
+  margin-top: 18px;
+}
+
+.recovery-code {
+  display: block;
+  margin: 20px 0;
+  padding: 16px;
+  background: #f0f8f4;
+  border: 1px solid #c9ded5;
+  border-radius: 8px;
+  font-size: 17px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.recovery-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 24px 0;
+}
+.recovery-confirm input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.security-panel {
+  max-width: 600px;
+  padding: 24px;
+}
+.security-panel h2 {
+  margin-bottom: 12px;
+}
+.security-options {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 24px 0;
+}
+.security-options [aria-pressed="true"] {
+  border-color: #27866e;
+  background: #e9f5ee;
+}

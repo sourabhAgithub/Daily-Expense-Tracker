@@ -20,10 +20,8 @@ export function ExpenseTable({
             <th>Date</th>
             <th>Payment</th>
             <th className="number">Amount</th>
-            {onEdit && (
-              <th>
-                <span className="sr-only">Actions</span>
-              </th>
+            {(onEdit || onDelete) && (
+              <th className="expense-actions">Actions</th>
             )}
           </tr>
         </thead>
@@ -61,23 +59,31 @@ export function ExpenseTable({
                 {e.paymentMethod.toLowerCase().replace("_", " ")}
               </td>
               <td className="number amount">{money(e.amountCents)}</td>
-              {onEdit && (
-                <td>
-                  <div className="row-actions">
-                    <button
-                      className="icon-button"
-                      aria-label={`Edit ${e.description}`}
-                      onClick={() => onEdit(e)}
-                    >
-                      <Pencil size={16} />
-                    </button>
-                    <button
-                      className="icon-button danger-icon"
-                      aria-label={`Delete ${e.description}`}
-                      onClick={() => onDelete?.(e)}
-                    >
-                      <Trash2 size={16} />
-                    </button>
+              {(onEdit || onDelete) && (
+                <td className="expense-actions">
+                  <div className="expense-action-buttons">
+                    {onEdit && (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        aria-label={`Edit ${e.description}`}
+                        onClick={() => onEdit(e)}
+                      >
+                        <Pencil size={16} />
+                        Edit
+                      </button>
+                    )}
+                    {onDelete && (
+                      <button
+                        type="button"
+                        className="button secondary danger-icon"
+                        aria-label={`Delete ${e.description}`}
+                        onClick={() => onDelete(e)}
+                      >
+                        <Trash2 size={16} />
+                        Delete
+                      </button>
+                    )}
                   </div>
                 </td>
               )}

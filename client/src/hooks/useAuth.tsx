@@ -9,9 +9,12 @@ interface AuthContextType {
   setUser: (user: User | null) => void;
   logout: () => Promise<void>;
   startGuest: () => void;
+  recoveryCode: string | null;
+  setRecoveryCode: (code: string | null) => void;
 }
 const AuthContext = createContext<AuthContextType | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
@@ -47,7 +50,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
   return (
     <AuthContext.Provider
-      value={{ user, loading, setUser, logout, startGuest }}
+      value={{
+        user,
+        loading,
+        setUser,
+        logout,
+        startGuest,
+        recoveryCode,
+        setRecoveryCode,
+      }}
     >
       {children}
     </AuthContext.Provider>

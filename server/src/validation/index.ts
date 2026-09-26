@@ -63,3 +63,37 @@ export const expenseQuery = z
     message: "Start date must be before end date",
   });
 export const id = z.string().uuid();
+
+export const recoveryCode = z
+  .string()
+  .max(80)
+  .transform((s) => s.replace(/[\s-]/g, "").toUpperCase())
+  .pipe(z.string().regex(/^[A-F0-9]{40}$/));
+export const recoveryProof = z
+  .object({
+    password: register.shape.password.optional(),
+    recoveryCode: recoveryCode.optional(),
+  })
+  .strict()
+  .refine(
+    (input) => Boolean(input.password) !== Boolean(input.recoveryCode),
+    "Provide your password or recovery code.",
+  );
+export const resetPassword = z
+  .object({
+    email: register.shape.email,
+    recoveryCode,
+    password: register.shape.password,
+  })
+  .strict();
+export const changePassword = z
+  .object({
+    password: register.shape.password.optional(),
+    recoveryCode: recoveryCode.optional(),
+    newPassword: register.shape.password,
+  })
+  .strict()
+  .refine(
+    (input) => Boolean(input.password) !== Boolean(input.recoveryCode),
+    "Provide your password or recovery code.",
+  );

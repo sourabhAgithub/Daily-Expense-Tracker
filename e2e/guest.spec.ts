@@ -84,11 +84,9 @@ for (const mobile of [false, true]) {
         expect(bounds.bottomInset).toBeGreaterThanOrEqual(17);
         expect(bounds.overflows).toBe(false);
       }
-      await page
-        .locator(".analytics-summary")
-        .screenshot({
-          path: `test-results/analytics-${mobile ? "mobile" : "desktop"}.png`,
-        });
+      await page.locator(".analytics-summary").screenshot({
+        path: `test-results/analytics-${mobile ? "mobile" : "desktop"}.png`,
+      });
       await page.getByRole("link", { name: /^View Food expenses for/ }).click();
       await expect(page.getByLabel("Filter by category")).toHaveValue(
         "guest-category-0",
@@ -109,6 +107,36 @@ for (const mobile of [false, true]) {
       );
       expect(stored.expenses).toHaveLength(1);
       expect(stored.budgets).toHaveLength(1);
+      const edit = page.getByRole("button", {
+        name: "Edit Guest coffee",
+        exact: true,
+      });
+      const remove = page.getByRole("button", {
+        name: "Delete Guest coffee",
+        exact: true,
+      });
+      await expect(edit).toBeInViewport();
+      await expect(remove).toBeInViewport();
+      await edit.click();
+      await expect(page.getByLabel("Amount (₹)")).toHaveValue("125.50");
+      await page.getByLabel("Amount (₹)").fill("150");
+      await page
+        .getByRole("button", { name: "Save changes", exact: true })
+        .click();
+      await expect(
+        page.getByRole("cell", { name: "₹150.00", exact: true }),
+      ).toBeVisible();
+      await remove.click();
+      await page.getByRole("button", { name: "Keep expense" }).click();
+      await expect(remove).toBeVisible();
+      await remove.click();
+      await page
+        .getByRole("button", { name: "Delete expense", exact: true })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: "Your expense story starts here" }),
+      ).toBeVisible();
+      expect(apiCalls).toEqual([]);
       await page
         .getByRole("button", { name: "Exit guest mode and sign in" })
         .click();

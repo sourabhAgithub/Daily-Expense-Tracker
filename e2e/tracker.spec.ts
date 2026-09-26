@@ -20,6 +20,10 @@ test("register, persist session, manage expenses and budgets, inspect analytics,
       .getByLabel("Password", { exact: true })
       .fill("Browser-test-password-2026");
     await page.getByRole("button", { name: "Create account" }).click();
+    await page
+      .getByLabel("I have saved my recovery code somewhere safe.")
+      .check();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Hello, Browser." }),
     ).toBeVisible();

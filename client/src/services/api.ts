@@ -41,9 +41,32 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
   register: (name: string, email: string, password: string) =>
-    request<{ user: User }>("/auth/register", {
+    request<{ user: User; recoveryCode: string }>("/auth/register", {
       method: "POST",
       body: JSON.stringify({ name, email, password }),
+    }),
+  recoveryStatus: () =>
+    request<{ hasRecoveryCode: boolean; updatedAt: string | null }>(
+      "/auth/recovery-code",
+    ),
+  replaceRecoveryCode: (proof: { password?: string; recoveryCode?: string }) =>
+    request<{ recoveryCode: string; signedOut: boolean }>(
+      "/auth/recovery-code",
+      { method: "POST", body: JSON.stringify(proof) },
+    ),
+  changePassword: (input: {
+    password?: string;
+    recoveryCode?: string;
+    newPassword: string;
+  }) =>
+    request<{ signedOut: boolean }>("/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  resetPassword: (email: string, recoveryCode: string, password: string) =>
+    request<{ signedOut: boolean; message: string }>("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ email, recoveryCode, password }),
     }),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
   categories: () => request<Category[]>("/categories"),

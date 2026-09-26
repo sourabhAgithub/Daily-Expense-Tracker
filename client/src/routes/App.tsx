@@ -1,3 +1,6 @@
+import { Security } from "../pages/Security";
+import { RecoveryCodeNotice } from "../components/RecoveryCodeNotice";
+import { PasswordReset } from "../pages/PasswordReset";
 import {
   BrowserRouter,
   Navigate,
@@ -27,8 +30,17 @@ export function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <RecoveryCodeNotice />
         <Routes>
           <Route path="/login" element={<Auth />} />
+          <Route
+            path="/forgot-password"
+            element={<PasswordReset key="forgot" />}
+          />
+          <Route
+            path="/reset-password"
+            element={<Navigate to="/forgot-password" replace />}
+          />
           <Route path="/register" element={<Auth register />} />
           <Route element={<Protected />}>
             <Route element={<Layout />}>
@@ -36,6 +48,7 @@ export function App() {
               <Route path="expenses" element={<Expenses />} />
               <Route path="budgets" element={<Budgets />} />
               <Route path="categories" element={<Categories />} />
+              <Route path="security" element={<Security />} />
               <Route path="analytics" element={<DashboardPage analytics />} />
             </Route>
           </Route>

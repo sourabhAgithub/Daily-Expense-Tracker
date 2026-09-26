@@ -178,13 +178,12 @@ Success responses use `{ "data": ... }`; errors use `{ "error": { "message": "..
 | GET / PUT / DELETE | `/api/expenses/:id`                             | Read, replace, delete owned expense                |
 | GET / POST         | `/api/categories`                               | List owned categories / create custom category     |
 | GET                | `/api/budgets?month=YYYY-MM`                    | Budgets including actual spending                  |
-| PUT                | `/api/budgets`                                  | Create/update a monthly overall budget   |
+| PUT                | `/api/budgets`                                  | Create/update a monthly overall budget             |
 | DELETE             | `/api/budgets/:id`                              | Delete owned budget                                |
 | GET                | `/api/dashboard?month=YYYY-MM&today=YYYY-MM-DD` | Summary and analytics, including 12-month trends   |
 | GET                | `/api/health`                                   | Server liveness                                    |
 
 Expense filters: `search`, `categoryId`, inclusive `from` and `to`, `page`, `limit`, and `sort` (`date_desc`, `date_asc`, `amount_desc`, `amount_asc`). Expense writes accept `amountCents`, `categoryId`, `description`, `expenseDate`, `paymentMethod`, and optional `notes`. Payment methods: `CASH`, `CARD`, `BANK_TRANSFER`, `UPI`, `OTHER`. Budget writes accept `month` (`YYYY-MM`), `amountCents`, and optional `id` to edit an owned monthly budget. Saving the same month without `id` updates its limit. The API rejects non-monthly periods and non-null categories. The budget list includes previous records overlapping the selected month for reference; dashboard summaries and comparisons include only the monthly overall budget. Remaining budget = monthly limit − all spending dated in that month. Apply migrations with `npm run prisma:migrate` before starting the updated server. The already-created period migration is retained unchanged so databases that applied it remain compatible; this monthly-only change requires no additional migration.
-
 
 Security includes scrypt password hashing with per-password salts, random session cookies, hashed database tokens, HttpOnly/SameSite cookies (Secure in production), mutation origin checks, auth rate limiting, Helmet headers, restricted CORS, Zod validation, parameterized database operations, ownership-scoped queries, and database-level ownership constraints. Sessions expire; expired records can be periodically removed by an operational cleanup job.
 
@@ -208,3 +207,24 @@ The login page offers **Continue as guest**. Expenses, custom categories, monthl
 ### Analytics comparisons
 
 Analytics compares the selected month with the previous month. Past months use full calendar months. The current month uses matching elapsed days in both months; if the previous month is shorter, both ranges stop at its last day. Exact date ranges are displayed. Future months have no comparison, and a zero previous total shows no percentage rather than dividing by zero. Signed-in comparisons are calculated by the backend from owner-scoped expense aggregates; guest comparisons use only local data. Category links open expense history with the selected category and calendar-month date range, preserved in the URL. The budget-progress card shows monthly spending, limit, remaining/over-budget amounts and an action to add or edit the budget.
+
+### Password recovery and account security
+
+Registration shows a randomly generated recovery code once. Save it outside the app, preferably in a password manager. Only its SHA-256 hash is stored in PostgreSQL; plaintext is held briefly in browser memory and never in localStorage.
+
+Existing users see an enrollment notice and can open **Account security** to generate a code after confirming their current password. That page also supports changing a password or replacing a code, verified by either the current password or the current recovery code. Codes are random, not derived from passwords or chosen by users.
+
+**Forgot password?** opens `/forgot-password`, where users enter their account email, saved code and new password. Password changes and resets keep the existing recovery code valid. Only an explicit generate/replace-code request changes it. Password changes and code-based verification revoke all sessions. Code replacement is atomic and invalidates the previous code; password resets may reuse the saved code. Authentication errors are generic and recovery endpoints are rate limited. This proves possession of a secret; it does not verify ownership of the email address.
+
+If both password and code are lost, there is no self-service recovery. Users who refresh before saving can generate another code using their password. A lost response during password recovery does not change the saved recovery code.
+
+No email provider, API key or custom domain is needed. This feature introduces no paid service. Apply `npm run prisma:migrate` before running the updated server (Render's configured start command already does this). Migration `20260926010000_recovery_codes` replaces the old email-token table; existing accounts and expense data are preserved, and old email reset links stop working. Existing users must enroll while they still remember their password. Remove any obsolete `RESEND_API_KEY` / `RESET_EMAIL_FROM` deployment settings.
+
+| Method | Endpoint                    | Purpose                                           |
+| ------ | --------------------------- | ------------------------------------------------- |
+| GET    | `/api/auth/recovery-code`   | Signed-in enrollment status only                  |
+| POST   | `/api/auth/recovery-code`   | Generate/replace code with password or code proof |
+| POST   | `/api/auth/change-password` | Change password with password or code proof       |
+| POST   | `/api/auth/reset-password`  | Public recovery with email, code and new password |
+
+Run `npm run test -w server` for database-backed verification (including code persistence, explicit replacement, legacy enrollment, isolation and session revocation), `npm run test -w client` for form checks, and `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e` for browser workflows.

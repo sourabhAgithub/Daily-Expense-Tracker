@@ -1,3 +1,6 @@
+import { api } from "../services/api";
+import { useLoad } from "../hooks/useLoad";
+import { Link } from "react-router-dom";
 import { NavLink, Outlet } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -9,6 +12,7 @@ import {
   Menu,
   X,
   Leaf,
+  Shield,
 } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "../hooks/useAuth";
@@ -22,6 +26,9 @@ export function Layout() {
     { to: "/budgets", label: "Budgets", icon: Wallet },
     { to: "/analytics", label: "Analytics", icon: ChartNoAxesCombined },
     { to: "/categories", label: "Categories", icon: Tags },
+    ...(!user?.isGuest
+      ? [{ to: "/security", label: "Account security", icon: Shield }]
+      : []),
   ];
   return (
     <div className="app-shell">
@@ -108,6 +115,7 @@ export function Layout() {
             </button>
           </div>
         )}
+        {!user?.isGuest && <RecoverySetupNotice />}
         <Outlet key={user?.id} />
         <footer className="page-footer">
           A little more clarity. Every day.
@@ -116,4 +124,20 @@ export function Layout() {
       </main>
     </div>
   );
+}
+
+function RecoverySetupNotice() {
+  const { recoveryCode } = useAuth();
+  const status = useLoad(api.recoveryStatus, recoveryCode ? 1 : 0);
+  return status.data?.hasRecoveryCode === false ? (
+    <div className="guest-banner">
+      <p>
+        Protect your account: add a recovery code in case you forget your
+        password.
+      </p>
+      <Link className="button secondary" to="/security">
+        Add recovery code
+      </Link>
+    </div>
+  ) : null;
 }
