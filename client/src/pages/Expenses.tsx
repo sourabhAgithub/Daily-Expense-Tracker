@@ -92,7 +92,7 @@ export function Expenses() {
       <ErrorMessage
         message={state.error || categories.error || (!deleting ? error : "")}
       />
-      <section className="panel">
+      <section className="panel" data-tour="expense-history">
         <div className="expense-toolbar">
           <div className="search-input">
             <Search size={18} />

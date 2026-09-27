@@ -67,6 +67,22 @@ for (const mode of ["dark", "custom"] as const) {
           const scrolledNav = await navigation.boundingBox();
           expect(Math.abs(scrolledTheme!.y - scrolledNav!.y)).toBeLessThan(1);
           await page.evaluate(() => window.scrollTo(0, 0));
+          await navigation.click();
+          await expect(page.locator(".sidebar")).toHaveCSS(
+            "padding-bottom",
+            "19px",
+          );
+          await expect(
+            page.getByText("Small habits.", { exact: true }),
+          ).toBeVisible();
+          const exit = page.getByRole("button", {
+            name: "Exit guest mode",
+            exact: true,
+          });
+          await expect(exit).toBeVisible();
+          const exitBounds = await exit.boundingBox();
+          expect(exitBounds!.y + exitBounds!.height).toBeLessThanOrEqual(844);
+          await navigation.click();
         }
 
         const themeButton = page.getByRole("button", {

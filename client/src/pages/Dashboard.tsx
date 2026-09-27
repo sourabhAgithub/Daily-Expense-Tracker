@@ -66,6 +66,7 @@ export function DashboardPage({ analytics = false }: { analytics?: boolean }) {
             {!analytics && (
               <button
                 className="button primary"
+                data-tour="add-expense"
                 onClick={() => setAdding(true)}
                 disabled={!categories.data}
               >
@@ -88,11 +89,13 @@ export function DashboardPage({ analytics = false }: { analytics?: boolean }) {
               <span>ALL AMOUNTS IN INR</span>
             </div>
             {analytics ? (
-              <AnalyticsSummary
-                data={data}
-                month={month}
-                onBudget={() => setEditingBudget(true)}
-              />
+              <div data-tour="analytics-summary">
+                <AnalyticsSummary
+                  data={data}
+                  month={month}
+                  onBudget={() => setEditingBudget(true)}
+                />
+              </div>
             ) : (
               <div className="summary-grid">
                 <Summary
@@ -120,6 +123,7 @@ export function DashboardPage({ analytics = false }: { analytics?: boolean }) {
                       : "One monthly limit across all categories"
                   }
                   icon={<Wallet size={20} />}
+                  tour="monthly-budget"
                   action={
                     !analytics && (
                       <button
@@ -276,6 +280,7 @@ function Summary({
   accent = false,
   progress,
   action,
+  tour,
 }: {
   label: string;
   value: string;
@@ -284,9 +289,13 @@ function Summary({
   accent?: boolean;
   progress?: number | null;
   action?: React.ReactNode;
+  tour?: string;
 }) {
   return (
-    <section className={`summary-card ${accent ? "accent" : ""}`}>
+    <section
+      className={`summary-card ${accent ? "accent" : ""}`}
+      data-tour={tour}
+    >
       <div className="summary-label">
         {label}
         <span>{icon}</span>

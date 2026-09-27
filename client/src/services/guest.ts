@@ -13,13 +13,17 @@ import type {
 } from "../types";
 
 export const GUEST_DATA_KEY = "daybook:guest-data:v1";
+const GUEST_ONBOARDING_KEY = "daybook:guest-onboarding-completed-at";
 const MODE_KEY = "daybook:guest-mode";
-export const guestUser: User = {
-  id: "local-guest",
-  name: "Guest",
-  email: "",
-  isGuest: true,
-};
+function guestUser(): User {
+  return {
+    id: "local-guest",
+    name: "Guest",
+    email: "",
+    isGuest: true,
+    onboardingCompletedAt: localStorage.getItem(GUEST_ONBOARDING_KEY),
+  };
+}
 interface Store {
   version: 1;
   categories: Category[];
@@ -85,7 +89,7 @@ export function isGuestMode() {
 export function beginGuest() {
   write(read());
   sessionStorage.setItem(MODE_KEY, "active");
-  return guestUser;
+  return guestUser();
 }
 export function endGuest() {
   sessionStorage.removeItem(MODE_KEY);
@@ -212,7 +216,12 @@ export async function guestRequest(
   const url = new URL(path, "http://guest.local");
   const route = url.pathname;
   const method = options.method || "GET";
-  if (route === "/auth/me" && method === "GET") return { user: guestUser };
+  if (route === "/auth/me" && method === "GET") return { user: guestUser() };
+  if (route === "/auth/onboarding" && method === "PATCH") {
+    const completedAt = new Date().toISOString();
+    localStorage.setItem(GUEST_ONBOARDING_KEY, completedAt);
+    return { user: { ...guestUser(), onboardingCompletedAt: completedAt } };
+  }
   if (route === "/auth/logout" && method === "POST") {
     endGuest();
     return;

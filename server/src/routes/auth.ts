@@ -46,7 +46,12 @@ const cookie = {
   sameSite: "lax" as const,
   path: "/api",
 };
-const select = { id: true, name: true, email: true };
+const select = {
+  id: true,
+  name: true,
+  email: true,
+  onboardingCompletedAt: true,
+};
 async function session(
   res: Response,
   userId: string,
@@ -108,7 +113,14 @@ auth.post("/login", limiter, async (req, res) => {
     await session(res, found.id, tx);
   });
   res.json({
-    data: { user: { id: found.id, name: found.name, email: found.email } },
+    data: {
+      user: {
+        id: found.id,
+        name: found.name,
+        email: found.email,
+        onboardingCompletedAt: found.onboardingCompletedAt,
+      },
+    },
   });
 });
 auth.get("/me", authenticate, async (req, res) => {
@@ -117,6 +129,14 @@ auth.get("/me", authenticate, async (req, res) => {
       user: await db.user.findUnique({ where: { id: req.userId }, select }),
     },
   });
+});
+auth.patch("/onboarding", authenticate, async (req, res) => {
+  const user = await db.user.update({
+    where: { id: req.userId },
+    data: { onboardingCompletedAt: new Date() },
+    select,
+  });
+  res.json({ data: { user } });
 });
 auth.post("/logout", async (req, res) => {
   const token = req.cookies?.expense_session;

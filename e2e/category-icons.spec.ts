@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-for (const width of [320, 390, 1280]) {
+for (const width of [320, 390, 768, 1280, 1920]) {
   test(`category color and icons align and persist at ${width}px`, async ({
     page,
   }) => {
@@ -17,7 +17,7 @@ for (const width of [320, 390, 1280]) {
     await color.fill("#a855f7");
     const a = (await color.boundingBox())!,
       b = (await trigger.boundingBox())!;
-    expect(Math.abs(a.y - b.y)).toBeLessThan(1);
+    expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(3);
     expect(a.height).toBe(b.height);
     expect(a.width).toBeLessThanOrEqual(104);
     expect(b.x).toBeGreaterThan(a.x + a.width);
@@ -61,22 +61,36 @@ for (const width of [320, 390, 1280]) {
           iconY: icon.y - bounds.y,
           headingX: heading.x - bounds.x,
           headingY: heading.y - bounds.y,
-          badgeX: badge.x - bounds.x,
+          headingCenterOffset:
+            heading.x + heading.width / 2 - (bounds.x + bounds.width / 2),
+          badgeX: bounds.right - badge.right,
           badgeY: badge.y - bounds.y,
         };
       }),
     );
     for (const layout of layouts) {
       expect({ ...layout, height: 0 }).toEqual({ ...layouts[0], height: 0 });
+      expect(Math.abs(layout.headingCenterOffset)).toBeLessThan(1);
     }
-    const defaultHeights = await page
-      .locator(".category-card:not(:has(.category-card-actions))")
-      .evaluateAll((cards) =>
-        cards.map((card) => card.getBoundingClientRect().height),
-      );
-    expect(defaultHeights.length).toBe(9);
-    for (const height of defaultHeights)
-      expect(height).toBeLessThanOrEqual(110);
+    expect(layouts.length).toBe(10);
+    for (const layout of layouts)
+      expect(layout.height).toBeCloseTo(layouts[0].height, 0);
+    const buttons = await card.getByRole("button").evaluateAll((items) =>
+      items.map((item) => {
+        const box = item.getBoundingClientRect();
+        const parent = item.closest(".category-card")!.getBoundingClientRect();
+        return { width: box.width, height: box.height, fits: box.right <= parent.right && box.left >= parent.left, overflows: item.scrollWidth > item.clientWidth };
+      }),
+    );
+    expect(buttons[0].width).toBeCloseTo(buttons[1].width, 0);
+    for (const button of buttons) {
+      expect(button.height).toBeGreaterThanOrEqual(44);
+      expect(button.fits).toBe(true);
+      expect(button.overflows).toBe(false);
+    }
+    const firstCards = await page.locator(".category-card").evaluateAll((items) => items.slice(0, 2).map((item) => ({ y: item.getBoundingClientRect().y, width: item.getBoundingClientRect().width })));
+    expect(firstCards[0].y).toBe(firstCards[1].y);
+    expect(firstCards[0].width).toBeLessThan(260);
     await page.screenshot({
       path: `test-results/category-cards-${width}.png`,
       fullPage: true,

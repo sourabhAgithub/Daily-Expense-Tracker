@@ -68,6 +68,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ email, recoveryCode, password }),
     }),
+  completeOnboarding: () =>
+    request<{ user: User }>("/auth/onboarding", { method: "PATCH" }),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
   categories: () => request<Category[]>("/categories"),
   createCategory: (name: string, color: string, icon = "tags") =>

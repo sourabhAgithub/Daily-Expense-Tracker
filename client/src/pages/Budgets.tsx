@@ -47,7 +47,7 @@ export function Budgets() {
         title="Your monthly budget"
         description="Add your monthly budget to see how much you spend across categories and how much you have left."
         action={
-          <div className="header-actions">
+          <div className="header-actions" data-tour="budget-page">
             <input
               aria-label="Budget month"
               type="month"

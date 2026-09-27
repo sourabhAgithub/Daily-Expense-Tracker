@@ -3,6 +3,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  onboardingCompletedAt: string | null;
 }
 export interface Category {
   icon?: string;

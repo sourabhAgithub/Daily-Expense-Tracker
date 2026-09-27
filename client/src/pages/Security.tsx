@@ -6,6 +6,7 @@ import { useLoad } from "../hooks/useLoad";
 import { api } from "../services/api";
 import { ErrorMessage, Loading, PageHeader } from "../components/ui";
 import { SecurityProof } from "../components/SecurityProof";
+import { REPLAY_ONBOARDING_EVENT } from "../components/OnboardingTour";
 export function Security() {
   const { user } = useAuth();
   if (user?.isGuest)
@@ -64,6 +65,14 @@ function AccountSecurity() {
         eyebrow="PROTECT YOUR ACCOUNT"
         title="Account security"
         description="Use your password or saved recovery code to keep access to your account."
+        action={
+          <button
+            className="button secondary"
+            onClick={() => window.dispatchEvent(new Event(REPLAY_ONBOARDING_EVENT))}
+          >
+            Replay app tour
+          </button>
+        }
       />
       <section className="panel security-panel">
         <ErrorMessage message={error || status.error} />

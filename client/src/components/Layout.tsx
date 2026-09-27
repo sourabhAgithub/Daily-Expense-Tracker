@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "../hooks/useAuth";
+import { OnboardingTour, REPLAY_ONBOARDING_EVENT } from "./OnboardingTour";
 export function Layout() {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
@@ -105,14 +106,24 @@ export function Layout() {
                 Sign in to access your saved account data.
               </p>
             </div>
-            <button
-              className="button secondary"
-              onClick={() => {
-                void logout().catch((e) => setError(e.message));
-              }}
-            >
-              Exit guest mode and sign in
-            </button>
+            <div className="guest-banner-actions">
+              <button
+                className="button secondary"
+                onClick={() =>
+                  window.dispatchEvent(new Event(REPLAY_ONBOARDING_EVENT))
+                }
+              >
+                Replay app tour
+              </button>
+              <button
+                className="button secondary"
+                onClick={() => {
+                  void logout().catch((e) => setError(e.message));
+                }}
+              >
+                Exit guest mode and sign in
+              </button>
+            </div>
           </div>
         )}
         {!user?.isGuest && <RecoverySetupNotice />}
@@ -122,6 +133,7 @@ export function Layout() {
           <span>DAYBOOK · PERSONAL FINANCE</span>
         </footer>
       </main>
+      <OnboardingTour />
     </div>
   );
 }

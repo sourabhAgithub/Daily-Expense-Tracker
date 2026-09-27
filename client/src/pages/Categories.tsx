@@ -71,6 +71,7 @@ export function Categories() {
         action={
           <button
             className="button primary"
+            data-tour="new-category"
             onClick={() => {
               setError("");
               setEditing("new");
@@ -104,8 +105,12 @@ export function Categories() {
               <span className={`badge ${c.isDefault ? "" : "custom"}`}>
                 {c.isDefault ? "Default" : "Custom"}
               </span>
-              {!c.isDefault && (
-                <div className="category-card-actions">
+              <div
+                className={`category-card-actions${c.isDefault ? " empty" : ""}`}
+                aria-hidden={c.isDefault || undefined}
+              >
+                {!c.isDefault && (
+                  <>
                   <button
                     className="button secondary"
                     aria-label={`Edit ${c.name} category`}
@@ -128,8 +133,9 @@ export function Categories() {
                     <Trash2 size={15} aria-hidden="true" />
                     Delete
                   </button>
+                  </>
+                )}
                 </div>
-              )}
             </section>
           ))}
         </div>

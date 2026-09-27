@@ -14,7 +14,12 @@ function Status() {
 describe("authentication state", () => {
   it("clears the authenticated user immediately on session expiry", async () => {
     vi.mocked(api.me).mockResolvedValue({
-      user: { id: "one", name: "Alex", email: "alex@example.com" },
+      user: {
+        id: "one",
+        name: "Alex",
+        email: "alex@example.com",
+        onboardingCompletedAt: null,
+      },
     });
     render(
       <AuthProvider>
