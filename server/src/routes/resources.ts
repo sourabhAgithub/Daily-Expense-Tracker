@@ -9,6 +9,7 @@ import {
   ownCategory,
   budgetsFor,
   monthRange,
+  publicBudget,
 } from "../services/data.js";
 import { HttpError } from "../utils/errors.js";
 import * as schema from "../validation/index.js";
@@ -178,20 +179,48 @@ resources.delete("/expenses/:id", async (req, res) => {
   res.json({ data: null });
 });
 resources.get("/budgets", async (req, res) => {
+  if (req.query.history === "true") {
+    const budgets = await db.budget.findMany({
+      where: {
+        userId: req.userId,
+        categoryId: null,
+        period: { in: ["MONTHLY", "CUSTOM"] },
+      },
+      include: { category: true },
+      orderBy: [{ periodStart: "desc" }, { createdAt: "desc" }],
+    });
+    res.json({
+      data: await Promise.all(
+        budgets.map((budget) => publicBudget(req.userId, budget)),
+      ),
+    });
+    return;
+  }
   const { month } = z.object({ month: schema.monthString }).parse(req.query);
   res.json({ data: await budgetsFor(req.userId, month, true) });
 });
 resources.put("/budgets", async (req, res) => {
   const input = schema.budget.parse(req.body);
-  const range = monthRange(input.month);
+  const standardRange = monthRange(input.month);
+  const start =
+    input.period === "CUSTOM"
+      ? new Date(`${input.startDate}T00:00:00Z`)
+      : standardRange.gte;
+  const end =
+    input.period === "CUSTOM"
+      ? new Date(`${input.endDate}T00:00:00Z`)
+      : standardRange.lt;
+  if (input.period === "CUSTOM") end.setUTCDate(end.getUTCDate() + 1);
+  const month = start.toISOString().slice(0, 7);
   const saved = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${req.userId}))`;
     const data = {
       userId: req.userId,
-      month: range.gte.toISOString().slice(0, 7),
+      title: input.title || input.month,
+      month,
       period: input.period,
-      periodStart: range.gte,
-      periodEnd: range.lt,
+      periodStart: start,
+      periodEnd: end,
       categoryId: input.categoryId,
       amountCents: input.amountCents,
     };
@@ -201,22 +230,43 @@ resources.put("/budgets", async (req, res) => {
         : {
             userId: req.userId,
             period: input.period,
-            periodStart: range.gte,
+            periodStart: start,
             categoryId: input.categoryId,
           },
     });
     if (input.id && !existing) throw new HttpError(404, "Budget not found");
-    if (existing && (existing.period !== "MONTHLY" || existing.categoryId))
+    if (existing && !["MONTHLY", "CUSTOM"].includes(existing.period))
       throw new HttpError(
         400,
-        "Previous budgets cannot be converted. Add a monthly budget instead.",
+        "Previous budgets cannot be converted. Add a new budget instead.",
       );
+    if (input.period === "CUSTOM") {
+      const overlaps = await tx.budget.findFirst({
+        where: {
+          userId: req.userId,
+          period: "CUSTOM",
+          categoryId: null,
+          ...(existing ? { id: { not: existing.id } } : {}),
+          periodStart: { lt: end },
+          periodEnd: { gt: start },
+        },
+      });
+      if (overlaps)
+        throw new HttpError(
+          409,
+          "This monthly cycle overlaps an existing custom cycle. Edit that cycle or choose different dates.",
+        );
+    }
     return existing
       ? tx.budget.update({ where: { id: existing.id }, data })
       : tx.budget.create({ data });
   });
-  const all = await budgetsFor(req.userId, saved.month);
-  res.json({ data: all.find((b) => b.id === saved.id) });
+  res.json({
+    data: await publicBudget(req.userId, {
+      ...saved,
+      category: null,
+    }),
+  });
 });
 resources.delete("/budgets/:id", async (req, res) => {
   const result = await db.budget.deleteMany({

@@ -26,6 +26,7 @@ for (const theme of Object.keys(palettes) as Array<keyof typeof palettes>) {
 
     for (const heading of [
       "Add an expense",
+      "Choose your monthly cycle",
       "Review your expenses",
       "Keep your budget up to date",
       "Make categories your own",
@@ -52,7 +53,9 @@ for (const theme of Object.keys(palettes) as Array<keyof typeof palettes>) {
 
     await page.goto("/security");
     await expect(
-      page.getByText("Account security is available after you sign in to an account."),
+      page.getByText(
+        "Account security is available after you sign in to an account.",
+      ),
     ).toBeVisible();
   });
 }

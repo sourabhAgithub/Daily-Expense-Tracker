@@ -110,21 +110,59 @@ function validDate(value: string) {
 const sum = (items: Expense[]) =>
   items.reduce((total, expense) => total + expense.amountCents, 0);
 function budgets(data: Store, month: string): Budget[] {
-  const spentCents = sum(
-    data.expenses.filter((e) => e.expenseDate.startsWith(month)),
-  );
+  const monthEnd = new Date(`${month}-01T00:00:00Z`);
+  monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1);
+  const end = monthEnd.toISOString().slice(0, 10);
   return data.budgets
-    .filter((b) => b.month === month)
-    .map((b) => ({
-      ...b,
-      spentCents,
-      remainingCents: b.amountCents - spentCents,
-      percentageUsed: Math.round((spentCents / b.amountCents) * 10000) / 100,
-    }));
+    .filter((b) => b.periodStart < end && b.periodEnd > `${month}-01`)
+    .map((b) => guestBudget(data, b));
 }
-function dashboard(data: Store, month: string, today: string): Dashboard {
-  const items = data.expenses.filter((e) => e.expenseDate.startsWith(month));
-  const monthlyBudget = budgets(data, month)[0] || null;
+function guestBudget(data: Store, budget: Budget): Budget {
+  const spentCents = sum(
+    data.expenses.filter(
+      (expense) =>
+        expense.expenseDate >= budget.periodStart &&
+        expense.expenseDate < budget.periodEnd,
+    ),
+  );
+  return {
+    ...budget,
+    title: budget.title || budget.month,
+    spentCents,
+    remainingCents: budget.amountCents - spentCents,
+    percentageUsed: Math.round((spentCents / budget.amountCents) * 10000) / 100,
+  };
+}
+function dashboard(
+  data: Store,
+  month: string,
+  today: string,
+  budgetId?: string,
+): Dashboard {
+  const monthBudgets = budgets(data, month);
+  const customBudgets = data.budgets
+    .filter((budget) => budget.period === "CUSTOM" && !budget.categoryId)
+    .sort((a, b) => b.periodStart.localeCompare(a.periodStart))
+    .map((budget) => guestBudget(data, budget));
+  const availableBudgets = [
+    ...customBudgets,
+    ...monthBudgets.filter((budget) => budget.period !== "CUSTOM"),
+  ];
+  const monthlyBudget = budgetId
+    ? availableBudgets.find((budget) => budget.id === budgetId) || null
+    : monthBudgets.find((budget) => budget.period === "MONTHLY") || null;
+  const startDate = monthlyBudget?.periodStart || `${month}-01`;
+  const endDate =
+    monthlyBudget?.periodEnd ||
+    (() => {
+      const end = new Date(`${month}-01T00:00:00Z`);
+      end.setUTCMonth(end.getUTCMonth() + 1);
+      return end.toISOString().slice(0, 10);
+    })();
+  const items = data.expenses.filter(
+    (expense) =>
+      expense.expenseDate >= startDate && expense.expenseDate < endDate,
+  );
   const comparisonRange = comparisonRanges(month, today);
   const comparison = comparisonRange
     ? {
@@ -147,11 +185,11 @@ function dashboard(data: Store, month: string, today: string): Dashboard {
         ),
       }
     : null;
-  const start = new Date(`${month}-01T00:00:00Z`);
+  const start = new Date(`${startDate}T00:00:00Z`);
   const dailySpending = [];
   for (
     const date = new Date(start);
-    date.toISOString().startsWith(month);
+    date.toISOString().slice(0, 10) < endDate;
     date.setUTCDate(date.getUTCDate() + 1)
   ) {
     const day = date.toISOString().slice(0, 10);
@@ -176,6 +214,16 @@ function dashboard(data: Store, month: string, today: string): Dashboard {
     todayCents: sum(data.expenses.filter((e) => e.expenseDate === today)),
     monthCents: sum(items),
     monthlyBudget,
+    activeBudget: monthlyBudget,
+    availableBudgets,
+    spendingPeriod: {
+      title: monthlyBudget?.title || month,
+      start: startDate,
+      end: new Date(new Date(`${endDate}T00:00:00Z`).valueOf() - 86400000)
+        .toISOString()
+        .slice(0, 10),
+      isCustom: monthlyBudget?.period === "CUSTOM",
+    },
     budgetCents: monthlyBudget?.amountCents ?? null,
     remainingCents: monthlyBudget?.remainingCents ?? null,
     percentageUsed: monthlyBudget?.percentageUsed ?? null,
@@ -200,7 +248,7 @@ function dashboard(data: Store, month: string, today: string): Dashboard {
     budgetComparison: monthlyBudget
       ? [
           {
-            name: "Monthly budget",
+            name: monthlyBudget.title,
             budgetCents: monthlyBudget.amountCents,
             spentCents: monthlyBudget.spentCents,
           },
@@ -378,6 +426,19 @@ export async function guestRequest(
     }
   }
   if (route === "/budgets" || route === "/dashboard") {
+    if (
+      route === "/budgets" &&
+      method === "GET" &&
+      url.searchParams.get("history") === "true"
+    ) {
+      return data.budgets
+        .filter(
+          (budget) =>
+            !budget.categoryId && ["MONTHLY", "CUSTOM"].includes(budget.period),
+        )
+        .sort((a, b) => b.periodStart.localeCompare(a.periodStart))
+        .map((budget) => guestBudget(data, budget));
+    }
     const month =
       method === "GET"
         ? url.searchParams.get("month") || ""
@@ -385,26 +446,71 @@ export async function guestRequest(
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !validDate(`${month}-01`))
       throw new Error("Choose a valid month.");
     if (route === "/dashboard" && method === "GET")
-      return dashboard(data, month, url.searchParams.get("today") || "");
+      return dashboard(
+        data,
+        month,
+        url.searchParams.get("today") || "",
+        url.searchParams.get("budgetId") || undefined,
+      );
     if (route === "/budgets" && method === "GET") return budgets(data, month);
     if (route === "/budgets" && method === "PUT") {
       amount(body.amountCents);
-      if ((body.period && body.period !== "MONTHLY") || body.categoryId)
-        throw new Error("Only overall monthly budgets are supported.");
+      if (
+        (body.period && !["MONTHLY", "CUSTOM"].includes(body.period)) ||
+        body.categoryId
+      )
+        throw new Error("Choose a calendar month or custom monthly cycle.");
+      const period = body.period === "CUSTOM" ? "CUSTOM" : "MONTHLY";
+      const startDate =
+        period === "CUSTOM" ? String(body.startDate || "") : `${month}-01`;
+      const endDate =
+        period === "CUSTOM"
+          ? String(body.endDate || "")
+          : (() => {
+              const end = new Date(`${month}-01T00:00:00Z`);
+              end.setUTCMonth(end.getUTCMonth() + 1);
+              end.setUTCDate(end.getUTCDate() - 1);
+              return end.toISOString().slice(0, 10);
+            })();
+      if (!validDate(startDate) || !validDate(endDate) || endDate < startDate)
+        throw new Error("Choose a valid custom monthly cycle date range.");
+      const exclusiveEnd = new Date(`${endDate}T00:00:00Z`);
+      exclusiveEnd.setUTCDate(exclusiveEnd.getUTCDate() + 1);
+      const periodEnd = exclusiveEnd.toISOString().slice(0, 10);
+      const title = String(body.title || month).trim();
+      if (!title || title.length > 80)
+        throw new Error("Enter a budget name up to 80 characters.");
       const existing = data.budgets.find((b) =>
-        body.id ? b.id === body.id : b.month === month,
+        body.id
+          ? b.id === body.id
+          : b.period === period && b.periodStart === startDate,
       );
       if (body.id && !existing) throw new Error("Budget not found");
-      if (data.budgets.some((b) => b.month === month && b.id !== existing?.id))
+      if (
+        period === "MONTHLY" &&
+        data.budgets.some((b) => b.month === month && b.id !== existing?.id)
+      )
         throw new Error("A budget already exists for this month.");
-      const end = new Date(`${month}-01T00:00:00Z`);
-      end.setUTCMonth(end.getUTCMonth() + 1);
+      if (
+        period === "CUSTOM" &&
+        data.budgets.some(
+          (b) =>
+            b.period === "CUSTOM" &&
+            b.id !== existing?.id &&
+            b.periodStart < periodEnd &&
+            b.periodEnd > startDate,
+        )
+      )
+        throw new Error(
+          "This monthly cycle overlaps an existing custom cycle.",
+        );
       const budget: Budget = {
         id: existing?.id || crypto.randomUUID(),
         month,
-        period: "MONTHLY",
-        periodStart: `${month}-01`,
-        periodEnd: end.toISOString().slice(0, 10),
+        title,
+        period,
+        periodStart: startDate,
+        periodEnd,
         category: null,
         categoryId: null,
         amountCents: body.amountCents,
@@ -417,7 +523,7 @@ export async function guestRequest(
         budget,
       ];
       write(data);
-      return budgets(data, month)[0];
+      return budgets(data, month).find((item) => item.id === budget.id)!;
     }
   }
   const budgetId = route.match(/^\/budgets\/([^/]+)$/)?.[1];

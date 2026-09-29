@@ -15,16 +15,39 @@ import {
 } from "../components/ui";
 import { ExpenseForm } from "../components/ExpenseForm";
 import { ExpenseTable } from "../components/ExpenseTable";
+import { CyclePicker } from "../components/CyclePicker";
 export function Expenses() {
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [params, setParams] = useSearchParams();
+  const cycles = useLoad(api.budgetHistory);
+  const selectedCycle =
+    params.get("cycle") === "all"
+      ? undefined
+      : cycles.data?.find((cycle) => cycle.id === params.get("cycle")) ||
+        (!params.has("from") && !params.has("to")
+          ? cycles.data?.[0]
+          : undefined);
   const page = Math.max(1, Number(params.get("page")) || 1);
   const search = params.get("search") || "";
   const category = params.get("categoryId") || "";
-  const from = params.get("from") || "";
-  const to = params.get("to") || "";
+  const from = params.get("from") || selectedCycle?.periodStart || "";
+  const to =
+    params.get("to") ||
+    (selectedCycle
+      ? new Date(
+          new Date(`${selectedCycle.periodEnd}T00:00:00Z`).valueOf() - 86400000,
+        )
+          .toISOString()
+          .slice(0, 10)
+      : "");
   const sort = params.get("sort") || "date_desc";
   function setParam(key: string, value: string) {
     const next = new URLSearchParams(params);
+    if (key === "from" || key === "to") {
+      next.set("cycle", "all");
+      if (from) next.set("from", from);
+      if (to) next.set("to", to);
+    }
     if (value) next.set(key, value);
     else next.delete(key);
     if (key !== "page") next.delete("page");
@@ -50,7 +73,13 @@ export function Expenses() {
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),
   });
-  const state = useLoad(() => api.expenses(query), query.toString());
+  const state = useLoad(
+    () =>
+      cycles.loading || cycles.error
+        ? Promise.resolve({ items: [], total: 0, page: 1, limit: 10 })
+        : api.expenses(query),
+    `${cycles.loading}:${cycles.error}:${query.toString()}`,
+  );
   const categories = useLoad(api.categories);
   function filter(setter: (v: string) => void, value: string) {
     setter(value);
@@ -90,77 +119,133 @@ export function Expenses() {
       />
       <Success message={success} />
       <ErrorMessage
-        message={state.error || categories.error || (!deleting ? error : "")}
+        message={
+          cycles.error ||
+          state.error ||
+          categories.error ||
+          (!deleting ? error : "")
+        }
       />
       <section className="panel" data-tour="expense-history">
-        <div className="expense-toolbar">
-          <div className="search-input">
-            <Search size={18} />
-            <input
-              aria-label="Search expenses"
-              placeholder="Search expenses…"
-              value={search}
-              onChange={(e) => filter(setSearch, e.target.value)}
-            />
-          </div>
-          <select
-            aria-label="Filter by category"
-            value={category}
-            onChange={(e) => filter(setCategory, e.target.value)}
-          >
-            <option value="">All categories</option>
-            {categories.data?.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Sort expenses"
-            value={sort}
-            onChange={(e) => filter(setSort, e.target.value)}
-          >
-            <option value="date_desc">Newest first</option>
-            <option value="date_asc">Oldest first</option>
-            <option value="amount_desc">Highest amount</option>
-            <option value="amount_asc">Lowest amount</option>
-          </select>
-        </div>
-        <div className="date-filters">
-          <label>
-            From
-            <input
-              aria-label="From date"
-              type="date"
-              value={from}
-              max={to || undefined}
-              onChange={(e) => filter(setFrom, e.target.value)}
-            />
-          </label>
-          <label>
-            To
-            <input
-              aria-label="To date"
-              type="date"
-              value={to}
-              min={from || undefined}
-              onChange={(e) => filter(setTo, e.target.value)}
-            />
-          </label>
-          {(search || category || from || to) && (
-            <button
-              className="text-link"
-              onClick={() => {
-                setParams(sort === "date_desc" ? {} : { sort }, {
-                  replace: true,
-                });
-              }}
-            >
-              Clear filters
-            </button>
+        <div className={`expense-filters ${filtersOpen ? "filters-open" : ""}`}>
+          {!!cycles.data?.length && (
+            <div className="expense-cycle-filter">
+              <span>Monthly cycle</span>
+              <CyclePicker
+                cycles={cycles.data}
+                value={selectedCycle?.id || ""}
+                onChange={(id) => {
+                  const next = new URLSearchParams(params);
+                  next.set("cycle", id);
+                  next.delete("from");
+                  next.delete("to");
+                  next.delete("page");
+                  setParams(next, { replace: true });
+                }}
+              />
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  next.set("cycle", "all");
+                  next.delete("from");
+                  next.delete("to");
+                  next.delete("page");
+                  setParams(next, { replace: true });
+                }}
+              >
+                All expenses
+              </button>
+            </div>
           )}
+          <div className="expense-toolbar">
+            <div className="search-input">
+              <Search size={18} />
+              <input
+                aria-label="Search expenses"
+                placeholder="Search expenses…"
+                value={search}
+                onChange={(e) => filter(setSearch, e.target.value)}
+              />
+            </div>
+            <button
+              type="button"
+              className="button secondary mobile-expense-filters-toggle"
+              aria-expanded={filtersOpen}
+              aria-controls="expense-category-filter expense-sort-filter expense-date-filters"
+              onClick={() => setFiltersOpen((open) => !open)}
+            >
+              {filtersOpen ? "Hide filters" : "Filters"}
+              {!filtersOpen &&
+              (category ||
+                params.has("from") ||
+                params.has("to") ||
+                sort !== "date_desc")
+                ? " •"
+                : ""}
+            </button>
+            <select
+              id="expense-category-filter"
+              aria-label="Filter by category"
+              value={category}
+              onChange={(e) => filter(setCategory, e.target.value)}
+            >
+              <option value="">All categories</option>
+              {categories.data?.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <select
+              id="expense-sort-filter"
+              aria-label="Sort expenses"
+              value={sort}
+              onChange={(e) => filter(setSort, e.target.value)}
+            >
+              <option value="date_desc">Newest first</option>
+              <option value="date_asc">Oldest first</option>
+              <option value="amount_desc">Highest amount</option>
+              <option value="amount_asc">Lowest amount</option>
+            </select>
+          </div>
+          <div className="date-filters" id="expense-date-filters">
+            <label>
+              From
+              <input
+                aria-label="From date"
+                type="date"
+                value={from}
+                max={to || undefined}
+                onChange={(e) => filter(setFrom, e.target.value)}
+              />
+            </label>
+            <label>
+              To
+              <input
+                aria-label="To date"
+                type="date"
+                value={to}
+                min={from || undefined}
+                onChange={(e) => filter(setTo, e.target.value)}
+              />
+            </label>
+            {(search || category || from || to) && (
+              <button
+                className="text-link"
+                onClick={() => {
+                  setParams(sort === "date_desc" ? {} : { sort }, {
+                    replace: true,
+                  });
+                }}
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
         </div>
-        {state.loading ? (
+        {state.loading || cycles.loading ? (
           <Loading />
         ) : state.data?.items.length ? (
           <>
@@ -218,6 +303,7 @@ export function Expenses() {
       {editing && categories.data && (
         <ExpenseForm
           categories={categories.data}
+          budget={selectedCycle}
           expense={editing === "new" ? undefined : editing}
           onClose={() => setEditing(null)}
           onSaved={() => {

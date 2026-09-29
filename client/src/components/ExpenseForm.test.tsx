@@ -8,7 +8,9 @@ import {
 } from "@testing-library/react";
 import { ExpenseForm } from "./ExpenseForm";
 import { api } from "../services/api";
-vi.mock("../services/api", () => ({ api: { saveExpense: vi.fn() } }));
+vi.mock("../services/api", () => ({
+  api: { saveExpense: vi.fn(), budgets: vi.fn() },
+}));
 const categories = [
   { id: "food", name: "Food", color: "#27866e", isDefault: true },
 ];
@@ -23,6 +25,22 @@ beforeAll(() => {
 beforeEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.mocked(api.budgets).mockResolvedValue([
+    {
+      id: "budget",
+      title: "My monthly cycle",
+      period: "CUSTOM",
+      month: "2026-09",
+      periodStart: "1900-01-01",
+      periodEnd: "2100-01-01",
+      categoryId: null,
+      category: null,
+      amountCents: 50000,
+      spentCents: 0,
+      remainingCents: 50000,
+      percentageUsed: 0,
+    },
+  ]);
 });
 function fill(amount: string) {
   fireEvent.change(screen.getByLabelText("Amount (₹)"), {
@@ -36,6 +54,26 @@ function fill(amount: string) {
   });
 }
 describe("expense entry", () => {
+  it("requires budget setup before a new expense can be saved", async () => {
+    vi.mocked(api.budgets).mockResolvedValue([]);
+    render(
+      <ExpenseForm
+        categories={categories}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+    await screen.findByText(
+      "Add a monthly budget for this date before adding expenses.",
+    );
+    expect(screen.getByRole("button", { name: "Add expense" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Add monthly budget" }));
+    expect(
+      screen.getByRole("dialog", { name: "Add your monthly budget" }),
+    ).toBeInTheDocument();
+    expect(api.saveExpense).not.toHaveBeenCalled();
+  });
+
   it("sends exact integer paise and invokes saved callback", async () => {
     vi.mocked(api.saveExpense).mockResolvedValue({} as never);
     const saved = vi.fn();
@@ -43,6 +81,7 @@ describe("expense entry", () => {
       <ExpenseForm categories={categories} onClose={vi.fn()} onSaved={saved} />,
     );
     fill("12.29");
+    await screen.findByText("My monthly cycle");
     fireEvent.click(screen.getByRole("button", { name: "Add expense" }));
     await waitFor(() => expect(saved).toHaveBeenCalledOnce());
     expect(api.saveExpense).toHaveBeenCalledWith(
@@ -64,6 +103,7 @@ describe("expense entry", () => {
       />,
     );
     fill("12.299");
+    await screen.findByText("My monthly cycle");
     fireEvent.click(screen.getByRole("button", { name: "Add expense" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "two decimal places",
@@ -82,6 +122,7 @@ describe("expense entry", () => {
       />,
     );
     fill("250");
+    await screen.findByText("My monthly cycle");
     fireEvent.click(screen.getByRole("button", { name: "Add expense" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Category not found",

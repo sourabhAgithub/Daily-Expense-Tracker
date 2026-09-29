@@ -61,10 +61,10 @@ it("supports local CRUD, filtering, paging and exact monthly calculations withou
   );
   expect(paged.total).toBe(3);
   expect(paged.items[0].amountCents).toBe(900);
-  const budget = await api.saveBudget("2026-09", 20000);
+  const budget = await api.saveBudget({ month: "2026-09", title: "September 2026", amountCents: 20000 });
   expect(budget.spentCents).toBe(25125);
   expect(budget.remainingCents).toBe(-5125);
-  expect((await api.saveBudget("2026-09", 30000)).id).toBe(budget.id);
+  expect((await api.saveBudget({ month: "2026-09", title: "September 2026", amountCents: 30000 })).id).toBe(budget.id);
   const partial = await request<Dashboard>(
     "/dashboard?month=2026-09&today=2026-09-19",
   );
@@ -129,7 +129,7 @@ it("fails closed for unknown routes, corrupt storage and failed writes", async (
     .mockImplementation(() => {
       throw new Error("quota");
     });
-  await expect(api.saveBudget("2026-09", 10000)).rejects.toThrow(
+  await expect(api.saveBudget({ month: "2026-09", title: "September 2026", amountCents: 10000 })).rejects.toThrow(
     "could not be saved",
   );
   expect(localStorage.getItem(GUEST_DATA_KEY)).toBe(previous);

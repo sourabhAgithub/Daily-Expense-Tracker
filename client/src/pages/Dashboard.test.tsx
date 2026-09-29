@@ -56,7 +56,20 @@ it("sets the selected month's overall budget from Overview, refreshes totals, an
       remainingCents: 240050,
       percentageUsed: 4,
     });
-    return {} as never;
+    return {
+      id: "budget-id",
+      title: "February 2027",
+      month: "2027-02",
+      period: "MONTHLY",
+      periodStart: "2027-02-01",
+      periodEnd: "2027-03-01",
+      categoryId: null,
+      category: null,
+      amountCents: 250050,
+      spentCents: 10000,
+      remainingCents: 240050,
+      percentageUsed: 4,
+    };
   });
   render(
     <MemoryRouter>
@@ -71,7 +84,7 @@ it("sets the selected month's overall budget from Overview, refreshes totals, an
     await screen.findByRole("button", { name: "Add your monthly budget" }),
   );
   expect(
-    screen.getByText(/Set your budget for February 2027/),
+    screen.getByText(/Set a budget for February 2027/),
   ).toBeInTheDocument();
   expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Monthly budget (₹)"), {
@@ -79,8 +92,14 @@ it("sets the selected month's overall budget from Overview, refreshes totals, an
   });
   fireEvent.click(screen.getByRole("button", { name: "Save monthly budget" }));
   await screen.findByRole("button", { name: "Edit monthly budget" });
-  expect(api.saveBudget).toHaveBeenCalledWith("2027-02", 250050, undefined);
-  expect(api.dashboard).toHaveBeenLastCalledWith("2027-02");
+  expect(api.saveBudget).toHaveBeenCalledWith({
+    month: "2027-02",
+    title: "February 2027",
+    amountCents: 250050,
+    id: undefined,
+    period: "MONTHLY",
+  });
+  expect(api.dashboard).toHaveBeenLastCalledWith("2027-02", undefined);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.getByText("₹2,400.50")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Edit monthly budget" }));
@@ -117,4 +136,41 @@ it("rejects invalid amounts and keeps the form open with input preserved on API 
   );
   expect(input).toHaveValue("900");
   expect(screen.getByRole("dialog")).toBeInTheDocument();
+});
+
+it("updates the calendar month when a named monthly cycle is selected", async () => {
+  const octoberCycle = {
+    id: "october-cycle",
+    title: "October 2027",
+    month: "2027-09",
+    period: "CUSTOM" as const,
+    periodStart: "2027-09-25",
+    periodEnd: "2027-10-25",
+    categoryId: null,
+    category: null,
+    amountCents: 5000000,
+    spentCents: 0,
+    remainingCents: 5000000,
+    percentageUsed: 0,
+  };
+  vi.mocked(api.dashboard).mockResolvedValue({
+    ...snapshot,
+    availableBudgets: [octoberCycle],
+  });
+
+  render(
+    <MemoryRouter>
+      <DashboardPage />
+    </MemoryRouter>,
+  );
+
+  fireEvent.click(await screen.findByLabelText("Spending plan"));
+  fireEvent.click(screen.getByRole("option", { name: /October 2027/ }));
+
+  await waitFor(() =>
+    expect(screen.getByLabelText("Month")).toHaveValue("2027-10"),
+  );
+  await waitFor(() =>
+    expect(api.dashboard).toHaveBeenLastCalledWith("2027-10", octoberCycle.id),
+  );
 });

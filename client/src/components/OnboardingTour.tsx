@@ -28,6 +28,13 @@ const steps = [
       "Record an amount, category, date, and payment method whenever you spend.",
   },
   {
+    route: "/",
+    target: "[data-tour='monthly-budget']",
+    title: "Choose your monthly cycle",
+    description:
+      "Open Add or Edit monthly budget and turn on custom monthly cycle dates. You can name the cycle and set any start and end dates that fit your plan.",
+  },
+  {
     route: "/expenses",
     target: "[data-tour='expense-history']",
     title: "Review your expenses",
@@ -168,15 +175,14 @@ export function OnboardingTour() {
   if (!visible || !user) return null;
   const progress = `${index + 1} of ${steps.length}`;
   return (
-    <div className="tour-layer" onKeyDown={(event) => {
-      if (event.key === "Escape") void complete();
-    }}>
+    <div
+      className="tour-layer"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") void complete();
+      }}
+    >
       {targetRect ? (
-        <div
-          className="tour-spotlight"
-          aria-hidden="true"
-          style={targetRect}
-        />
+        <div className="tour-spotlight" aria-hidden="true" style={targetRect} />
       ) : (
         <div className="tour-dim" aria-hidden="true" />
       )}
@@ -188,7 +194,9 @@ export function OnboardingTour() {
         aria-describedby="tour-description"
       >
         <div className="tour-card-top">
-          <span className="tour-icon"><Compass size={20} /></span>
+          <span className="tour-icon">
+            <Compass size={20} />
+          </span>
           <span className="tour-progress">{progress}</span>
           <button
             className="icon-button"
@@ -202,14 +210,26 @@ export function OnboardingTour() {
         </div>
         <h2 id="tour-title">{step.title}</h2>
         <p id="tour-description">{step.description}</p>
-        {error && <p className="tour-error" role="alert">{error}</p>}
+        {error && (
+          <p className="tour-error" role="alert">
+            {error}
+          </p>
+        )}
         <div className="tour-actions">
           {index > 0 ? (
-            <button className="button secondary" disabled={busy} onClick={previous}>
+            <button
+              className="button secondary"
+              disabled={busy}
+              onClick={previous}
+            >
               Back
             </button>
           ) : (
-            <button className="button ghost" disabled={busy} onClick={() => void complete()}>
+            <button
+              className="button ghost"
+              disabled={busy}
+              onClick={() => void complete()}
+            >
               Skip tour
             </button>
           )}
@@ -219,7 +239,13 @@ export function OnboardingTour() {
             disabled={busy}
             onClick={next}
           >
-            {busy ? "Saving…" : index === 0 ? "Start tour" : index === steps.length - 1 ? "Finish tour" : "Next"}
+            {busy
+              ? "Saving…"
+              : index === 0
+                ? "Start tour"
+                : index === steps.length - 1
+                  ? "Finish tour"
+                  : "Next"}
           </button>
         </div>
       </section>

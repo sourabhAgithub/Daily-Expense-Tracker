@@ -94,15 +94,26 @@ export const api = {
   deleteExpense: (id: string) =>
     request<void>(`/expenses/${id}`, { method: "DELETE" }),
   budgets: (month: string) => request<Budget[]>(`/budgets?month=${month}`),
-  saveBudget: (month: string, amountCents: number, id?: string) =>
+  budgetHistory: () => request<Budget[]>("/budgets?history=true"),
+  saveBudget: (input: {
+    month: string;
+    amountCents: number;
+    id?: string;
+    title: string;
+    period?: "MONTHLY" | "CUSTOM";
+    startDate?: string;
+    endDate?: string;
+  }) =>
     request<Budget>("/budgets", {
       method: "PUT",
-      body: JSON.stringify({ month, amountCents, id }),
+      body: JSON.stringify(input),
     }),
   deleteBudget: (id: string) =>
     request<void>(`/budgets/${id}`, { method: "DELETE" }),
-  dashboard: (month: string) =>
-    request<Dashboard>(`/dashboard?month=${month}&today=${todayLocal()}`),
+  dashboard: (month: string, budgetId?: string) =>
+    request<Dashboard>(
+      `/dashboard?month=${month}&today=${todayLocal()}${budgetId ? `&budgetId=${budgetId}` : ""}`,
+    ),
 };
 function todayLocal() {
   const now = new Date();

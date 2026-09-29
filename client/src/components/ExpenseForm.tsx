@@ -1,24 +1,62 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import type { Category, Expense, PaymentMethod } from "../types";
+import type { Budget, Category, Expense, PaymentMethod } from "../types";
 import { api } from "../services/api";
-import { amountInput, parseAmount, today } from "../utils/format";
-import { ErrorMessage, Modal } from "./ui";
+import {
+  amountInput,
+  dateLabel,
+  monthLabel,
+  parseAmount,
+  today,
+} from "../utils/format";
+import { ErrorMessage, Loading, Modal } from "./ui";
+import { useLoad } from "../hooks/useLoad";
+import { BudgetForm } from "./BudgetForm";
 export function ExpenseForm({
   categories,
   expense,
+  budget,
   onClose,
   onSaved,
 }: {
   categories: Category[];
   expense?: Expense;
+  budget?: Budget | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [expenseDate, setExpenseDate] = useState(() => {
+    if (expense) return expense.expenseDate.slice(0, 10);
+    const date = today();
+    return budget && (date < budget.periodStart || date >= budget.periodEnd)
+      ? budget.periodStart
+      : date;
+  });
+  const [settingBudget, setSettingBudget] = useState(false);
+  const budgetState = useLoad(
+    () => api.budgets(expenseDate.slice(0, 7)),
+    expenseDate.slice(0, 7),
+  );
+  const matches =
+    budgetState.data?.filter(
+      (item) =>
+        !item.categoryId &&
+        ["CUSTOM", "MONTHLY"].includes(item.period) &&
+        item.periodStart <= expenseDate &&
+        item.periodEnd > expenseDate,
+    ) || [];
+  const matchingBudget =
+    matches.find((item) => item.period === "CUSTOM") || matches[0];
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (
+      budgetState.loading ||
+      budgetState.error ||
+      (!expense && !matchingBudget)
+    )
+      return;
     const form = new FormData(e.currentTarget);
     setError("");
     setBusy(true);
@@ -41,13 +79,72 @@ export function ExpenseForm({
       setBusy(false);
     }
   }
+  if (settingBudget)
+    return (
+      <BudgetForm
+        month={expenseDate.slice(0, 7)}
+        onClose={() => setSettingBudget(false)}
+        onSaved={() => {
+          setSettingBudget(false);
+          budgetState.reload();
+        }}
+      />
+    );
   return (
     <Modal
       busy={busy}
       title={expense ? "Edit expense" : "Add an expense"}
       onClose={onClose}
     >
-      <p className="muted">A small record. A clearer picture.</p>
+      {budgetState.loading ? (
+        <Loading />
+      ) : matchingBudget ? (
+        <p className="muted">
+          Budget cycle:{" "}
+          <strong>
+            {/^\d{4}-(0[1-9]|1[0-2])$/.test(matchingBudget.title)
+              ? monthLabel(matchingBudget.title)
+              : matchingBudget.title || monthLabel(matchingBudget.month)}
+          </strong>{" "}
+          ({dateLabel(matchingBudget.periodStart)} –{" "}
+          {dateLabel(
+            new Date(
+              new Date(`${matchingBudget.periodEnd}T00:00:00Z`).valueOf() -
+                86400000,
+            )
+              .toISOString()
+              .slice(0, 10),
+          )}
+          )
+        </p>
+      ) : (
+        !budgetState.error && (
+          <div className="message">
+            <p>
+              {expense
+                ? "No budget cycle covers this expense date."
+                : "Add a monthly budget for this date before adding expenses."}
+            </p>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => setSettingBudget(true)}
+            >
+              Add monthly budget
+            </button>
+          </div>
+        )
+      )}
+      <ErrorMessage message={budgetState.error} />
+      {budgetState.error && (
+        <button
+          type="button"
+          className="button secondary"
+          onClick={budgetState.reload}
+        >
+          Try again
+        </button>
+      )}
       <ErrorMessage message={error} />
       <form onSubmit={submit}>
         <div className="form-grid">
@@ -69,7 +166,10 @@ export function ExpenseForm({
               min="1900-01-01"
               name="expenseDate"
               required
-              defaultValue={expense?.expenseDate.slice(0, 10) || today()}
+              value={expenseDate}
+              onChange={(event) => {
+                if (event.target.value) setExpenseDate(event.target.value);
+              }}
             />
           </label>
         </div>
@@ -136,7 +236,15 @@ export function ExpenseForm({
           >
             Cancel
           </button>
-          <button className="button primary" disabled={busy}>
+          <button
+            className="button primary"
+            disabled={
+              busy ||
+              budgetState.loading ||
+              !!budgetState.error ||
+              (!expense && !matchingBudget)
+            }
+          >
             {busy ? "Saving…" : expense ? "Save changes" : "Add expense"}
           </button>
         </div>

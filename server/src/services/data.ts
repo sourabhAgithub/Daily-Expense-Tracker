@@ -1,5 +1,5 @@
 import { db } from "../config/db.js";
-import type { Expense, Category } from "@prisma/client";
+import type { Expense, Category, Budget } from "@prisma/client";
 import { HttpError } from "../utils/errors.js";
 export const defaults = [
   ["Food", "#f97316", "utensils"],
@@ -40,6 +40,31 @@ export const budgetValues = (amountCents: number, spentCents: number) => ({
   remainingCents: amountCents - spentCents,
   percentageUsed: Math.round((spentCents / amountCents) * 10000) / 100,
 });
+export async function publicBudget(
+  userId: string,
+  budget: Budget & { category: Category | null },
+) {
+  const sum = await db.expense.aggregate({
+    where: {
+      userId,
+      ...(budget.categoryId ? { categoryId: budget.categoryId } : {}),
+      expenseDate: { gte: budget.periodStart, lt: budget.periodEnd },
+    },
+    _sum: { amountCents: true },
+  });
+  return {
+    id: budget.id,
+    title: budget.title || budget.month,
+    month: budget.month,
+    period: budget.period,
+    periodStart: budget.periodStart.toISOString().slice(0, 10),
+    periodEnd: budget.periodEnd.toISOString().slice(0, 10),
+    categoryId: budget.categoryId,
+    category: budget.category ? publicCategory(budget.category) : null,
+    amountCents: budget.amountCents,
+    ...budgetValues(budget.amountCents, sum._sum.amountCents || 0),
+  };
+}
 export async function budgetsFor(
   userId: string,
   month: string,
@@ -56,27 +81,14 @@ export async function budgetsFor(
     include: { category: true },
     orderBy: { createdAt: "asc" },
   });
-  return Promise.all(
-    budgets.map(async (b) => {
-      const sum = await db.expense.aggregate({
-        where: {
-          userId,
-          ...(b.categoryId ? { categoryId: b.categoryId } : {}),
-          expenseDate: { gte: b.periodStart, lt: b.periodEnd },
-        },
-        _sum: { amountCents: true },
-      });
-      return {
-        id: b.id,
-        month: b.month,
-        period: b.period,
-        periodStart: b.periodStart.toISOString().slice(0, 10),
-        periodEnd: b.periodEnd.toISOString().slice(0, 10),
-        categoryId: b.categoryId,
-        category: b.category ? publicCategory(b.category) : null,
-        amountCents: b.amountCents,
-        ...budgetValues(b.amountCents, sum._sum.amountCents || 0),
-      };
-    }),
-  );
+  return Promise.all(budgets.map((budget) => publicBudget(userId, budget)));
+}
+
+export async function customBudgetsFor(userId: string) {
+  const budgets = await db.budget.findMany({
+    where: { userId, period: "CUSTOM", categoryId: null },
+    include: { category: true },
+    orderBy: { periodStart: "desc" },
+  });
+  return Promise.all(budgets.map((budget) => publicBudget(userId, budget)));
 }

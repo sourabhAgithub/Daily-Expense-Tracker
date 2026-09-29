@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { parseAmount, amountInput, money } from "./format";
+import {
+  parseAmount,
+  amountInput,
+  money,
+  monthFromBudgetTitle,
+} from "./format";
 describe("money handling", () => {
   it("converts decimal input to integer paise without rounding errors", () => {
     expect(parseAmount("0.29")).toBe(29);
@@ -13,4 +18,9 @@ describe("money handling", () => {
     (value) => expect(() => parseAmount(value)).toThrow(),
   );
   it("formats INR currency", () => expect(money(123450)).toContain("1,234.50"));
+  it("reads an exact month and year from a budget title", () => {
+    expect(monthFromBudgetTitle("October 2026")).toBe("2026-10");
+    expect(monthFromBudgetTitle("  january 2027 ")).toBe("2027-01");
+    expect(monthFromBudgetTitle("October travel plan")).toBeNull();
+  });
 });

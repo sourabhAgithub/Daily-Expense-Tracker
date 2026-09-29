@@ -39,8 +39,9 @@ export interface ExpensePage {
   page: number;
   limit: number;
 }
-export type BudgetPeriod = "YEARLY" | "MONTHLY" | "WEEKLY" | "DAILY";
+export type BudgetPeriod = "YEARLY" | "MONTHLY" | "WEEKLY" | "DAILY" | "CUSTOM";
 export interface Budget {
+  title: string;
   period: BudgetPeriod;
   periodStart: string;
   periodEnd: string;
@@ -64,10 +65,20 @@ export interface MonthComparison {
   previousCents: number;
   differenceCents: number;
   percentageChange: number | null;
+  currentLabel?: string;
+  previousLabel?: string;
 }
 export interface Dashboard {
   monthComparison?: MonthComparison | null;
   monthlyBudget?: Budget | null;
+  activeBudget?: Budget | null;
+  availableBudgets?: Budget[];
+  spendingPeriod?: {
+    title: string;
+    start: string;
+    end: string;
+    isCustom: boolean;
+  };
   todayCents: number;
   monthCents: number;
   budgetCents: number | null;

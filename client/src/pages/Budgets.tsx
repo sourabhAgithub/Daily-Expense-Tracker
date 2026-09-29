@@ -3,7 +3,12 @@ import { Plus, Pencil, Trash2, Wallet } from "lucide-react";
 import { api } from "../services/api";
 import { useLoad } from "../hooks/useLoad";
 import type { Budget } from "../types";
-import { currentMonth, money, monthLabel } from "../utils/format";
+import {
+  currentMonth,
+  money,
+  monthFromBudgetTitle,
+  monthLabel,
+} from "../utils/format";
 import { BudgetForm } from "../components/BudgetForm";
 import {
   PageHeader,
@@ -17,10 +22,11 @@ import {
 export function Budgets() {
   const [month, setMonth] = useState(currentMonth());
   const state = useLoad(() => api.budgets(month), month);
-  const monthly =
-    state.data?.filter((b) => b.period === "MONTHLY" && !b.categoryId) || [];
+  const monthly = state.data?.filter((b) => b.period === "MONTHLY") || [];
+  const customCycles = state.data?.filter((b) => b.period === "CUSTOM") || [];
+  const plans = [...monthly, ...customCycles];
   const previous =
-    state.data?.filter((b) => b.period !== "MONTHLY" || b.categoryId) || [];
+    state.data?.filter((b) => !["MONTHLY", "CUSTOM"].includes(b.period)) || [];
   const [editing, setEditing] = useState<Budget | "new" | null>(null);
   const [deleting, setDeleting] = useState<Budget | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,8 +50,8 @@ export function Budgets() {
     <>
       <PageHeader
         eyebrow="A PLAN FOR YOUR PRIORITIES"
-        title="Your monthly budget"
-        description="Add your monthly budget to see how much you spend across categories and how much you have left."
+        title="Your spending plans"
+        description="Set a calendar-month budget or choose custom monthly cycle dates that fit how you plan your spending."
         action={
           <div className="header-actions" data-tour="budget-page">
             <input
@@ -79,9 +85,9 @@ export function Budgets() {
       </div>
       {state.loading ? (
         <Loading />
-      ) : monthly.length ? (
+      ) : plans.length ? (
         <div className="budget-grid">
-          {monthly.map((b) => (
+          {plans.map((b) => (
             <section
               key={b.id}
               className={`panel budget-card ${!b.categoryId ? "overall-budget" : ""}`}
@@ -93,14 +99,11 @@ export function Budgets() {
                 >
                   <Wallet size={23} />
                 </span>
-                <h2>
-                  {b.category?.name ||
-                    `${b.period === "DAILY" ? "Per day" : b.period.toLowerCase()} budget`}
-                </h2>
+                <h2>{b.title}</h2>
                 <div className="row-actions">
                   <button
                     className="icon-button"
-                    aria-label={`Edit ${b.category?.name || b.period.toLowerCase()} budget`}
+                    aria-label={`Edit ${b.title}`}
                     onClick={() => {
                       setError("");
                       setEditing(b);
@@ -110,7 +113,7 @@ export function Budgets() {
                   </button>
                   <button
                     className="icon-button danger-icon"
-                    aria-label={`Delete ${b.category?.name || b.period.toLowerCase()} budget`}
+                    aria-label={`Delete ${b.title}`}
                     onClick={() => {
                       setError("");
                       setDeleting(b);
@@ -121,6 +124,9 @@ export function Budgets() {
                 </div>
               </div>
               <p className="muted">
+                {b.period === "CUSTOM"
+                  ? "Custom monthly cycle · "
+                  : "Calendar month · "}
                 {b.periodStart} –{" "}
                 {new Date(new Date(b.periodEnd).valueOf() - 86400000)
                   .toISOString()
@@ -148,7 +154,7 @@ export function Budgets() {
           <section className="panel">
             <Empty
               title="Give your money a direction"
-              description="Add your monthly budget to track spending and see what remains."
+              description="Add a monthly budget, then choose custom cycle dates if a calendar month does not fit your spending plan."
               action={
                 <button
                   className="button primary"
@@ -162,9 +168,9 @@ export function Budgets() {
         )
       )}
       <p className="budget-footnote">
-        Remaining budget = monthly budget − spending this month. All expense
-        categories count toward the same monthly limit.<br/> See Overview for where
-        your money is spent.
+        Each plan counts expenses dated within its own range. Custom monthly
+        cycles stay in your history so Analytics can compare the current cycle
+        with the previous one.
       </p>
       {previous.length > 0 && (
         <details className="panel">
@@ -195,8 +201,11 @@ export function Budgets() {
           month={month}
           budget={editing === "new" ? undefined : editing}
           onClose={() => setEditing(null)}
-          onSaved={() => {
+          onSaved={(savedBudget) => {
             setEditing(null);
+            setMonth(
+              monthFromBudgetTitle(savedBudget.title) || savedBudget.month,
+            );
             setSuccess("Budget saved. Your plan is ready.");
             state.reload();
           }}

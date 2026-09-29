@@ -39,11 +39,14 @@ export function AnalyticsSummary({
             </p>
             <dl className="analytics-totals">
               <div>
-                <dt>{monthLabel(month)}</dt>
+                <dt>{comparison.currentLabel || monthLabel(month)}</dt>
                 <dd>{money(comparison.currentCents)}</dd>
               </div>
               <div>
-                <dt>{monthLabel(comparison.previousMonth)}</dt>
+                <dt>
+                  {comparison.previousLabel ||
+                    monthLabel(comparison.previousMonth)}
+                </dt>
                 <dd>{money(comparison.previousCents)}</dd>
               </div>
             </dl>
@@ -63,8 +66,16 @@ export function AnalyticsSummary({
       <section className="panel" aria-label="Monthly budget progress">
         <div className="panel-heading">
           <div>
-            <h2>Monthly budget progress</h2>
-            <p>{monthLabel(month)} · All categories</p>
+            <h2>
+              {data.spendingPeriod?.isCustom
+                ? "Monthly cycle progress"
+                : "Monthly budget progress"}
+            </h2>
+            <p>
+              {data.spendingPeriod?.isCustom
+                ? `${dateLabel(data.spendingPeriod.start)} – ${dateLabel(data.spendingPeriod.end)}`
+                : `${monthLabel(month)} · All categories`}
+            </p>
           </div>
         </div>
         {data.budgetCents === null ? (
@@ -78,17 +89,22 @@ export function AnalyticsSummary({
               {remaining < 0 ? "over budget" : "remaining"}
             </p>
             <Progress value={data.percentageUsed ?? 0} />
-            <p>
-              {(data.percentageUsed ?? 0).toFixed(1)}% of your monthly budget
-              used
-            </p>
+            <p>{`${(data.percentageUsed ?? 0).toFixed(1)}% of your ${data.spendingPeriod?.isCustom ? "monthly cycle budget" : "monthly budget"} used`}</p>
             <dl className="analytics-totals">
               <div>
-                <dt>Spent this month</dt>
+                <dt>
+                  {data.spendingPeriod?.isCustom
+                    ? "Spent this cycle"
+                    : "Spent this month"}
+                </dt>
                 <dd>{money(data.monthCents)}</dd>
               </div>
               <div>
-                <dt>Monthly budget</dt>
+                <dt>
+                  {data.spendingPeriod?.isCustom
+                    ? "Monthly cycle budget"
+                    : "Monthly budget"}
+                </dt>
                 <dd>{money(data.budgetCents)}</dd>
               </div>
             </dl>
@@ -97,7 +113,9 @@ export function AnalyticsSummary({
         <button className="button secondary" onClick={onBudget}>
           {data.budgetCents === null
             ? "Add your monthly budget"
-            : "Edit monthly budget"}
+            : data.spendingPeriod?.isCustom
+              ? "Edit your monthly cycle"
+              : "Edit monthly budget"}
         </button>
       </section>
     </div>

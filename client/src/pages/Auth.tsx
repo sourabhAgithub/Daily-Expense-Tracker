@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { Leaf, ArrowUpRight, Check } from "lucide-react";
+import { Leaf, ArrowUpRight, Check, Eye, EyeOff } from "lucide-react";
 import { api } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import { ErrorMessage, Loading } from "../components/ui";
@@ -10,6 +10,7 @@ export function Auth({ register = false }: { register?: boolean }) {
   const navigate = useNavigate();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   if (loading) return <Loading />;
   if (user) return <Navigate to="/" replace />;
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -111,11 +112,12 @@ export function Auth({ register = false }: { register?: boolean }) {
                 placeholder="you@example.com"
               />
             </label>
-            <label>
-              Password
+            <label htmlFor="auth-password">Password</label>
+            <div className="password-input-wrap">
               <input
+                id="auth-password"
                 name="password"
-                type="password"
+                type={showPassword ? "text" : "password"}
                 autoComplete={register ? "new-password" : "current-password"}
                 minLength={register ? 8 : 1}
                 maxLength={128}
@@ -124,7 +126,20 @@ export function Auth({ register = false }: { register?: boolean }) {
                   register ? "At least 8 characters" : "Enter your password"
                 }
               />
-            </label>
+              <button
+                type="button"
+                className="password-visibility"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-controls="auth-password"
+                onClick={() => setShowPassword((visible) => !visible)}
+              >
+                {showPassword ? (
+                  <EyeOff size={20} aria-hidden="true" />
+                ) : (
+                  <Eye size={20} aria-hidden="true" />
+                )}
+              </button>
+            </div>
             {!register && (
               <Link
                 className="text-link forgot-password-link"

@@ -73,6 +73,69 @@ test(
         .expect(200);
       assert.equal(edited.body.data.id, id);
       assert.equal(edited.body.data.remainingCents, 100);
+      await a
+        .put("/api/budgets")
+        .set("Origin", origin)
+        .send({
+          month: "2026-07",
+          title: "Previous monthly cycle",
+          period: "CUSTOM",
+          startDate: "2026-07-19",
+          endDate: "2026-08-18",
+          amountCents: 300,
+        })
+        .expect(200);
+      const cycle = await a
+        .put("/api/budgets")
+        .set("Origin", origin)
+        .send({
+          month: "2026-08",
+          title: "August monthly cycle",
+          period: "CUSTOM",
+          startDate: "2026-08-19",
+          endDate: "2026-08-24",
+          amountCents: 250,
+        })
+        .expect(200);
+      assert.equal(cycle.body.data.title, "August monthly cycle");
+      assert.equal(cycle.body.data.spentCents, 200);
+      const history = (await a.get("/api/budgets?history=true").expect(200)).body.data;
+      assert.equal(history.length, 3);
+      assert.equal(history[0].id, cycle.body.data.id);
+      assert.equal((await b.get("/api/budgets?history=true").expect(200)).body.data.length, 0);
+      await a
+        .put("/api/budgets")
+        .set("Origin", origin)
+        .send({
+          month: "2026-08",
+          title: "Overlapping cycle",
+          period: "CUSTOM",
+          startDate: "2026-08-24",
+          endDate: "2026-09-02",
+          amountCents: 250,
+        })
+        .expect(409);
+      const cycleDashboard = await a
+        .get(`/api/dashboard?month=2026-08&budgetId=${cycle.body.data.id}`)
+        .expect(200);
+      assert.equal(cycleDashboard.body.data.spendingPeriod.isCustom, true);
+      assert.equal(cycleDashboard.body.data.monthCents, 200);
+      assert.equal(cycleDashboard.body.data.budgetCents, 250);
+      assert.equal(
+        cycleDashboard.body.data.monthComparison.previousLabel,
+        "Previous monthly cycle",
+      );
+      assert.equal(cycleDashboard.body.data.monthComparison.currentCents, 200);
+      assert.equal(cycleDashboard.body.data.monthComparison.previousCents, 200);
+      const historyDashboard = await a
+        .get("/api/dashboard?month=2026-10")
+        .expect(200);
+      assert.deepEqual(
+        historyDashboard.body.data.availableBudgets
+          .filter((budget: { period: string }) => budget.period === "CUSTOM")
+          .map((budget: { title: string }) => budget.title),
+        ["August monthly cycle", "Previous monthly cycle"],
+      );
       for (const period of ["YEARLY", "WEEKLY", "DAILY", "INVALID"]) {
         await a
           .put("/api/budgets")
@@ -104,7 +167,7 @@ test(
         .send({ ...input, id: previous.id })
         .expect(400);
       const listed = (await a.get("/api/budgets?month=2026-08")).body.data;
-      assert.equal(listed.length, 2);
+      assert.equal(listed.length, 4);
       assert.equal(
         listed.find((b: { id: string }) => b.id === previous.id).period,
         "DAILY",

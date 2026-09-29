@@ -73,6 +73,7 @@ model Budget {
   id          String    @id @default(uuid()) @db.Uuid
   userId      String    @db.Uuid
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String    @default("") @db.VarChar(80)
   month       String    @db.VarChar(7)
   period      String    @default("MONTHLY") @db.VarChar(10)
   periodStart DateTime  @db.Date

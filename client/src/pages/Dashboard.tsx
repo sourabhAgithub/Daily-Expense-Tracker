@@ -1,5 +1,5 @@
 import { AnalyticsSummary } from "../components/AnalyticsSummary";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Plus,
@@ -12,7 +12,14 @@ import {
 import { api } from "../services/api";
 import { useLoad } from "../hooks/useLoad";
 import { useAuth } from "../hooks/useAuth";
-import { currentMonth, money, monthLabel } from "../utils/format";
+import {
+  currentMonth,
+  money,
+  monthFromBudgetTitle,
+  monthLabel,
+  today,
+  dateLabel,
+} from "../utils/format";
 import {
   PageHeader,
   Loading,
@@ -25,15 +32,47 @@ import { TrendChart, CategoryChart, BudgetChart } from "../components/Charts";
 import { ExpenseForm } from "../components/ExpenseForm";
 import { ExpenseTable } from "../components/ExpenseTable";
 import { BudgetForm } from "../components/BudgetForm";
+import { CyclePicker } from "../components/CyclePicker";
+import type { Budget } from "../types";
+
+function budgetDisplayMonth(budget: Budget) {
+  return (
+    monthFromBudgetTitle(budget.title) ||
+    budget.month ||
+    budget.periodStart.slice(0, 7)
+  );
+}
+
 export function DashboardPage({ analytics = false }: { analytics?: boolean }) {
   const { user } = useAuth();
   const [month, setMonth] = useState(currentMonth());
+  const [cycleId, setCycleId] = useState("");
   const [adding, setAdding] = useState(false);
   const [editingBudget, setEditingBudget] = useState(false);
   const [success, setSuccess] = useState("");
-  const state = useLoad(() => api.dashboard(month), month);
+  const state = useLoad(
+    () => api.dashboard(month, cycleId || undefined),
+    `${month}:${cycleId}`,
+  );
   const categories = useLoad(api.categories);
   const data = state.data;
+  useEffect(() => {
+    if (!data?.availableBudgets?.length || cycleId) return;
+    const customCycles = data.availableBudgets.filter(
+      (budget) => budget.period === "CUSTOM",
+    );
+    const activeCycle = customCycles.find(
+      (budget) => budget.periodStart <= today() && budget.periodEnd > today(),
+    );
+    const matchingCycle = customCycles.find(
+      (budget) => budgetDisplayMonth(budget) === month,
+    );
+    const selectedCycle = activeCycle || matchingCycle;
+    if (selectedCycle) {
+      setCycleId(selectedCycle.id);
+      setMonth(budgetDisplayMonth(selectedCycle));
+    }
+  }, [cycleId, data, month]);
   return (
     <>
       <PageHeader
@@ -49,7 +88,7 @@ export function DashboardPage({ analytics = false }: { analytics?: boolean }) {
             : "Here’s where your money is going. Let’s make it count."
         }
         action={
-          <div className="header-actions">
+          <div className="header-actions dashboard-header-actions">
             <label className="sr-only" htmlFor="dashboard-month">
               Month
             </label>
@@ -61,8 +100,27 @@ export function DashboardPage({ analytics = false }: { analytics?: boolean }) {
               required
               onChange={(e) => {
                 if (e.target.value) setMonth(e.target.value);
+                setCycleId("");
               }}
             />
+            {data?.availableBudgets?.some(
+              (budget) => budget.period === "CUSTOM",
+            ) && (
+              <CyclePicker
+                cycles={data.availableBudgets.filter(
+                  (budget) => budget.period === "CUSTOM",
+                )}
+                value={cycleId}
+                onChange={(selectedId) => {
+                  setCycleId(selectedId);
+                  const selectedBudget = data.availableBudgets?.find(
+                    (budget) => budget.id === selectedId,
+                  );
+                  if (selectedBudget)
+                    setMonth(budgetDisplayMonth(selectedBudget));
+                }}
+              />
+            )}
             {!analytics && (
               <button
                 className="button primary"
@@ -105,13 +163,25 @@ export function DashboardPage({ analytics = false }: { analytics?: boolean }) {
                   icon={<ArrowDownLeft size={20} />}
                 />
                 <Summary
-                  label="This month"
+                  label={
+                    data.spendingPeriod?.isCustom
+                      ? "This monthly cycle"
+                      : "This month"
+                  }
                   value={money(data.monthCents)}
-                  note={monthLabel(month)}
+                  note={
+                    data.spendingPeriod?.isCustom
+                      ? `${dateLabel(data.spendingPeriod.start)} – ${dateLabel(data.spendingPeriod.end)}`
+                      : monthLabel(month)
+                  }
                   icon={<CalendarDays size={20} />}
                 />
                 <Summary
-                  label="Monthly budget"
+                  label={
+                    data.spendingPeriod?.isCustom
+                      ? "Monthly cycle budget"
+                      : "Monthly budget"
+                  }
                   value={
                     data.budgetCents === null
                       ? "Not set"
@@ -132,7 +202,9 @@ export function DashboardPage({ analytics = false }: { analytics?: boolean }) {
                       >
                         {data.budgetCents === null
                           ? "Add your monthly budget"
-                          : "Edit monthly budget"}
+                          : data.spendingPeriod?.isCustom
+                            ? "Edit your monthly cycle"
+                            : "Edit monthly budget"}
                       </button>
                     )
                   }
@@ -245,14 +317,17 @@ export function DashboardPage({ analytics = false }: { analytics?: boolean }) {
         <BudgetForm
           month={month}
           budget={
+            data.activeBudget ||
             data.monthlyBudget ||
             (data.budgetCents === null
               ? undefined
               : { amountCents: data.budgetCents })
           }
           onClose={() => setEditingBudget(false)}
-          onSaved={() => {
+          onSaved={(savedBudget) => {
             setEditingBudget(false);
+            setMonth(budgetDisplayMonth(savedBudget));
+            setCycleId(savedBudget.period === "CUSTOM" ? savedBudget.id : "");
             setSuccess("Budget saved. Your overview is up to date.");
             state.reload();
           }}
@@ -261,6 +336,7 @@ export function DashboardPage({ analytics = false }: { analytics?: boolean }) {
       {adding && categories.data && (
         <ExpenseForm
           categories={categories.data}
+          budget={data?.activeBudget || data?.monthlyBudget}
           onClose={() => setAdding(false)}
           onSaved={() => {
             setAdding(false);

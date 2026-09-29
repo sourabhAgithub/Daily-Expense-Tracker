@@ -61,12 +61,48 @@ export const expense = z.object({
 export const budget = z
   .object({
     id: z.string().uuid().optional(),
-    period: z.literal("MONTHLY").default("MONTHLY"),
+    period: z.enum(["MONTHLY", "CUSTOM"]).default("MONTHLY"),
     month: monthString,
+    title: z.string().trim().min(1).max(80).optional(),
+    startDate: dateString.optional(),
+    endDate: dateString.optional(),
     categoryId: z.null().default(null),
     amountCents: money,
   })
-  .strict();
+  .strict()
+  .superRefine((input, context) => {
+    if (input.period !== "CUSTOM") return;
+    if (!input.startDate)
+      context.addIssue({
+        code: "custom",
+        path: ["startDate"],
+        message: "Choose a start date.",
+      });
+    if (!input.endDate)
+      context.addIssue({
+        code: "custom",
+        path: ["endDate"],
+        message: "Choose an end date.",
+      });
+    if (!input.startDate || !input.endDate) return;
+    if (input.endDate < input.startDate)
+      context.addIssue({
+        code: "custom",
+        path: ["endDate"],
+        message: "End date must be on or after start date.",
+      });
+    const days =
+      (new Date(`${input.endDate}T00:00:00Z`).valueOf() -
+        new Date(`${input.startDate}T00:00:00Z`).valueOf()) /
+        86400000 +
+      1;
+    if (days > 62)
+      context.addIssue({
+        code: "custom",
+        path: ["endDate"],
+        message: "A custom monthly cycle can be at most 62 days.",
+      });
+  });
 export const expenseQuery = z
   .object({
     search: z.string().max(200).optional(),

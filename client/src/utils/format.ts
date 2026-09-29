@@ -39,3 +39,29 @@ export function monthLabel(value: string) {
     year: "numeric",
   });
 }
+
+const monthNames = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+];
+
+export function monthFromBudgetTitle(title: string) {
+  const match = title
+    .trim()
+    .toLowerCase()
+    .match(/^([a-z]+)\s+(\d{4})$/);
+  if (!match) return null;
+  const monthIndex = monthNames.indexOf(match[1]);
+  if (monthIndex < 0) return null;
+  return `${match[2]}-${String(monthIndex + 1).padStart(2, "0")}`;
+}
